@@ -1,0 +1,253 @@
+{
+  "name": "antigravity-custom",
+  "displayName": "Antigravity IDE Custom Suite",
+  "description": "Antigravity IDE 全域客製化專屬套件：整合 Nord／Everforest 主題、左側工作流直欄與磁吸腳本、Markdown 工具列、專案對話抽屜與 Google 帳號切換器",
+  "publisher": "local",
+  "version": "1.0.0",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Themes",
+    "Other",
+    "Extension Packs"
+  ],
+  "main": "./extension.js",
+  "extensionPack": [
+    "subframe7536.custom-ui-style"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:agyProjectConversations.list",
+    "onCommand:mdPreviewToolbar.openInPlace",
+    "onCommand:mdPreviewToolbar.openSourceInPlace",
+    "onCommand:mdPreviewToolbar.openFocusSplit",
+    "onCommand:mdPreviewToolbar.returnToAi",
+    "onCommand:mdPreviewToolbar.commentForSelection",
+    "onCommand:mdPreviewToolbar.toggleInlineDiff"
+  ],
+  "contributes": {
+    "themes": [
+      {
+        "label": "Nord",
+        "uiTheme": "vs-dark",
+        "path": "./themes/nord-color-theme.json"
+      },
+      {
+        "label": "Everforest Light",
+        "uiTheme": "vs",
+        "path": "./themes/everforest-light.json"
+      },
+      {
+        "label": "Everforest Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/everforest-dark.json"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "agyProjectConversations",
+          "title": "Conversations",
+          "icon": "$(comment-discussion)"
+        }
+      ]
+    },
+    "views": {
+      "agyProjectConversations": [
+        {
+          "id": "agyProjectConversations.list",
+          "name": "專案對話"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "mdPreviewToolbar.openInPlace",
+        "title": "原地預覽（同分頁切換預覽）",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "mdPreviewToolbar.openSourceInPlace",
+        "title": "切回原始碼編輯（同分頁切換）",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "mdPreviewToolbar.openFocusSplit",
+        "title": "專注並排預覽（雙欄並排＋收合左側 AI）",
+        "icon": "$(book)"
+      },
+      {
+        "command": "mdPreviewToolbar.returnToAi",
+        "title": "結束專注預覽並切回 AI",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "mdPreviewToolbar.commentForSelection",
+        "title": "對選取段落留 AI 批註",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "mdPreviewToolbar.toggleInlineDiff",
+        "title": "切換 AI 行內 Diff",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "agyProjectConversations.open",
+        "title": "開啟對話"
+      },
+      {
+        "command": "agyProjectConversations.refresh",
+        "title": "重新整理對話清單",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agyProjectConversations.newConversation",
+        "title": "開新對話",
+        "icon": "$(add)"
+      },
+      {
+        "command": "agyProjectConversations.searchAll",
+        "title": "搜尋所有對話",
+        "icon": "$(search)"
+      },
+      {
+        "command": "agyProjectConversations.toggleArchived",
+        "title": "顯示／隱藏已封存對話",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "agyProjectConversations.copyId",
+        "title": "複製對話 ID"
+      },
+      {
+        "command": "agyProjectConversations.toggleDrawer",
+        "title": "專案對話：開啟／收合浮動抽屜"
+      },
+      {
+        "command": "agyProjectConversations.openReader",
+        "title": "在右側編輯器開啟唯讀對照頁"
+      },
+      {
+        "command": "agyProjectConversations.toggleArchiveItem",
+        "title": "封存／解除封存對話"
+      },
+      {
+        "command": "agyAccountSwitcher.open",
+        "title": "Antigravity: 切換 Google 帳號"
+      },
+      {
+        "command": "agyAccountSwitcher.quickPick",
+        "title": "Antigravity: 切換 Google 帳號（快速選單備援）"
+      },
+      {
+        "command": "agyAccountSwitcher.switchFlow",
+        "title": "Antigravity: 登出並切換 Google 帳號"
+      },
+      {
+        "command": "agyAccountSwitcher.signIn",
+        "title": "Antigravity: 登入 Google 帳號"
+      },
+      {
+        "command": "agyAccountSwitcher.signOut",
+        "title": "Antigravity: 登出目前 Google 帳號"
+      },
+      {
+        "command": "agyAccountSwitcher.statusMenu",
+        "title": "Antigravity: 開啟原生帳號選單"
+      },
+      {
+        "command": "agyAccountSwitcher.openChromeProfilePicker",
+        "title": "Antigravity: 開啟指定 Chrome 設定檔"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "agyProjectConversations.toggleDrawer",
+        "key": "ctrl+alt+c"
+      },
+      {
+        "command": "agyAccountSwitcher.open",
+        "key": "ctrl+alt+a"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "mdPreviewToolbar.openInPlace",
+          "when": "editorLangId =~ /^(markdown|prompt|instructions|chatmode)$/ && !notebookEditorFocused",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdPreviewToolbar.openFocusSplit",
+          "when": "editorLangId =~ /^(markdown|prompt|instructions|chatmode)$/ && !notebookEditorFocused",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdPreviewToolbar.openSourceInPlace",
+          "when": "activeCustomEditorId == 'vscode.markdown.preview.editor' || activeWebviewPanelId == 'markdown.preview'",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mdPreviewToolbar.returnToAi",
+          "when": "activeWebviewPanelId == 'markdown.preview' && !auxiliaryBarVisible",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mdPreviewToolbar.commentForSelection",
+          "when": "resourceScheme == file && !notebookEditorFocused",
+          "group": "navigation@3"
+        },
+        {
+          "command": "mdPreviewToolbar.toggleInlineDiff",
+          "when": "resourceScheme == file && !notebookEditorFocused",
+          "group": "navigation@4"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "agyProjectConversations.newConversation",
+          "when": "view == agyProjectConversations.list",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agyProjectConversations.searchAll",
+          "when": "view == agyProjectConversations.list",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agyProjectConversations.refresh",
+          "when": "view == agyProjectConversations.list",
+          "group": "navigation@3"
+        },
+        {
+          "command": "agyProjectConversations.toggleArchived",
+          "when": "view == agyProjectConversations.list",
+          "group": "1_options@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "agyProjectConversations.open",
+          "when": "view == agyProjectConversations.list && viewItem == conversation",
+          "group": "1_open@1"
+        },
+        {
+          "command": "agyProjectConversations.openReader",
+          "when": "view == agyProjectConversations.list && viewItem == conversation",
+          "group": "1_open@2"
+        },
+        {
+          "command": "agyProjectConversations.toggleArchiveItem",
+          "when": "view == agyProjectConversations.list && viewItem == conversation",
+          "group": "2_manage@1"
+        },
+        {
+          "command": "agyProjectConversations.copyId",
+          "when": "view == agyProjectConversations.list && viewItem == conversation",
+          "group": "2_copy@1"
+        }
+      ]
+    }
+  }
+}

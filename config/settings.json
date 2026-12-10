@@ -1,0 +1,973 @@
+{
+  "workbench.colorTheme": "Nord",
+  "workbench.preferredLightColorTheme": "Everforest Light",
+  "window.autoDetectColorScheme": true,
+  "workbench.sideBar.location": "right",
+  "workbench.auxiliaryActivityBar.location": "top",
+  "workbench.secondarySideBar.showLabels": true,
+  "antigravity.defaultGroupByNone": false,
+
+  "workbench.tree.indent": 14,
+  "workbench.tree.renderIndentGuides": "none",
+  "workbench.list.smoothScrolling": true,
+  "breadcrumbs.enabled": false,
+  "editor.minimap.enabled": false,
+  "editor.stickyScroll.enabled": false,
+  "editor.overviewRulerBorder": false,
+  "editor.hideCursorInOverviewRuler": true,
+  "editor.lineHeight": 1.65,
+  "editor.padding.top": 14,
+  "editor.roundedSelection": true,
+  "editor.smoothScrolling": true,
+  "editor.cursorBlinking": "smooth",
+  "editor.cursorSmoothCaretAnimation": "on",
+  "editor.scrollbar.verticalScrollbarSize": 8,
+  "editor.scrollbar.horizontalScrollbarSize": 8,
+  "terminal.integrated.smoothScrolling": true,
+  "markdown.preview.doubleClickToSwitchToEditor": false,
+
+  "workbench.colorCustomizations": {
+    "[Nord]": {
+      "foreground": "#D8DEE9",
+      "focusBorder": "#8BB5C566",
+      "widget.border": "#FFFFFF18",
+      "scrollbar.shadow": "#00000000",
+      "scrollbarSlider.background": "#4C566A55",
+      "scrollbarSlider.hoverBackground": "#4C566A88",
+      "scrollbarSlider.activeBackground": "#4C566AAA",
+
+      "titleBar.activeBackground": "#393D49",
+      "titleBar.inactiveBackground": "#393D49",
+      "titleBar.activeForeground": "#C5CDD9",
+      "titleBar.inactiveForeground": "#7C8598",
+      "titleBar.border": "#00000000",
+
+      "activityBar.background": "#393D49",
+      "activityBar.border": "#00000000",
+      "activityBar.activeBorder": "#00000000",
+      "activityBar.activeBackground": "#00000000",
+      "activityBar.foreground": "#F2F5FA",
+      "activityBar.inactiveForeground": "#8A93A6",
+      "activityBarBadge.background": "#8BB5C5",
+      "activityBarBadge.foreground": "#242933",
+
+      "sideBar.background": "#393D49",
+      "sideBar.border": "#00000000",
+      "sideBarTitle.foreground": "#A8B0C0",
+      "sideBarSectionHeader.background": "#393D49",
+      "sideBarSectionHeader.foreground": "#9AA4B6",
+      "sideBarSectionHeader.border": "#00000000",
+
+      "list.activeSelectionBackground": "#00000000",
+      "list.activeSelectionForeground": "#F2F5FA",
+      "list.inactiveSelectionBackground": "#00000000",
+      "list.inactiveSelectionForeground": "#E5E9F0",
+      "list.focusBackground": "#00000000",
+      "list.hoverBackground": "#FFFFFF0A",
+      "list.focusOutline": "#00000000",
+      "list.inactiveFocusOutline": "#00000000",
+
+      "editor.background": "#2E3440",
+      "editor.foreground": "#D8DEE9",
+      "editor.lineHighlightBackground": "#353B48",
+      "editor.lineHighlightBorder": "#00000000",
+      "editorLineNumber.foreground": "#566075",
+      "editorLineNumber.activeForeground": "#A8B0C0",
+      "editorGroup.border": "#FFFFFF14",
+      "editorGroupHeader.tabsBackground": "#393D49",
+      "editorGroupHeader.noTabsBackground": "#393D49",
+      "editorGroupHeader.tabsBorder": "#00000000",
+      "editorGroupHeader.border": "#00000000",
+
+      "tab.activeBackground": "#00000000",
+      "tab.unfocusedActiveBackground": "#00000000",
+      "tab.inactiveBackground": "#00000000",
+      "tab.hoverBackground": "#00000000",
+      "tab.activeForeground": "#F2F5FA",
+      "tab.inactiveForeground": "#9AA3B5",
+      "tab.border": "#00000000",
+      "tab.activeBorder": "#00000000",
+      "tab.activeBorderTop": "#00000000",
+      "tab.unfocusedActiveBorderTop": "#00000000",
+      "tab.lastPinnedBorder": "#00000000",
+
+      "panel.background": "#2E3440",
+      "panel.border": "#00000000",
+      "panelTitle.activeBorder": "#A8B0C0",
+
+      "statusBar.background": "#393D49",
+      "statusBar.noFolderBackground": "#393D49",
+      "statusBar.debuggingBackground": "#393D49",
+      "statusBar.foreground": "#9AA4B6",
+      "statusBar.border": "#00000000",
+      "statusBarItem.remoteBackground": "#393D49",
+      "statusBarItem.remoteForeground": "#A8B0C0",
+      "statusBarItem.hoverBackground": "#FFFFFF0F",
+
+      "input.background": "#343945",
+      "input.border": "#FFFFFF1A",
+      "input.foreground": "#ECEFF4",
+      "dropdown.background": "#343945",
+      "dropdown.border": "#FFFFFF1A",
+      "badge.background": "#494D58",
+      "badge.foreground": "#ECEFF4",
+      "button.background": "#8BB5C5",
+      "button.foreground": "#2E3440",
+      "button.hoverBackground": "#9EC7D7",
+      "progressBar.background": "#8BB5C5"
+    },
+    "[Everforest Light]": {
+      "foreground": "#5C6A72",
+      "focusBorder": "#3A94C566",
+      "widget.border": "#5C6A7224",
+      "scrollbar.shadow": "#00000000",
+      "scrollbarSlider.background": "#87968644",
+      "scrollbarSlider.hoverBackground": "#87968677",
+      "scrollbarSlider.activeBackground": "#879686AA",
+
+      "titleBar.activeBackground": "#EFEBD4",
+      "titleBar.inactiveBackground": "#EFEBD4",
+      "titleBar.activeForeground": "#4B565C",
+      "titleBar.inactiveForeground": "#879686",
+      "titleBar.border": "#00000000",
+
+      "activityBar.background": "#EFEBD4",
+      "activityBar.border": "#00000000",
+      "activityBar.activeBorder": "#00000000",
+      "activityBar.activeBackground": "#00000000",
+      "activityBar.foreground": "#2D353B",
+      "activityBar.inactiveForeground": "#879686",
+      "activityBarBadge.background": "#3A94C5",
+      "activityBarBadge.foreground": "#FDF6E3",
+
+      "sideBar.background": "#EFEBD4",
+      "sideBar.border": "#00000000",
+      "sideBarTitle.foreground": "#5C6A72",
+      "sideBarSectionHeader.background": "#EFEBD4",
+      "sideBarSectionHeader.foreground": "#5C6A72",
+      "sideBarSectionHeader.border": "#00000000",
+
+      "list.activeSelectionBackground": "#00000000",
+      "list.activeSelectionForeground": "#2D353B",
+      "list.inactiveSelectionBackground": "#00000000",
+      "list.inactiveSelectionForeground": "#3A454D",
+      "list.focusBackground": "#00000000",
+      "list.hoverBackground": "#5C6A720E",
+      "list.focusOutline": "#00000000",
+      "list.inactiveFocusOutline": "#00000000",
+
+      "editor.background": "#FDF6E3",
+      "editor.foreground": "#5C6A72",
+      "editor.lineHighlightBackground": "#F4F0D9",
+      "editor.lineHighlightBorder": "#00000000",
+      "editorLineNumber.foreground": "#A4AD9E",
+      "editorLineNumber.activeForeground": "#5C6A72",
+      "editorGroup.border": "#5C6A721E",
+      "editorGroupHeader.tabsBackground": "#EFEBD4",
+      "editorGroupHeader.noTabsBackground": "#EFEBD4",
+      "editorGroupHeader.tabsBorder": "#00000000",
+      "editorGroupHeader.border": "#00000000",
+
+      "tab.activeBackground": "#00000000",
+      "tab.unfocusedActiveBackground": "#00000000",
+      "tab.inactiveBackground": "#00000000",
+      "tab.hoverBackground": "#00000000",
+      "tab.activeForeground": "#2D353B",
+      "tab.inactiveForeground": "#7A8478",
+      "tab.border": "#00000000",
+      "tab.activeBorder": "#00000000",
+      "tab.activeBorderTop": "#00000000",
+      "tab.unfocusedActiveBorderTop": "#00000000",
+      "tab.lastPinnedBorder": "#00000000",
+
+      "panel.background": "#FDF6E3",
+      "panel.border": "#00000000",
+      "panelTitle.activeBorder": "#5C6A72",
+
+      "statusBar.background": "#EFEBD4",
+      "statusBar.noFolderBackground": "#EFEBD4",
+      "statusBar.debuggingBackground": "#EFEBD4",
+      "statusBar.foreground": "#5C6A72",
+      "statusBar.border": "#00000000",
+      "statusBarItem.remoteBackground": "#EFEBD4",
+      "statusBarItem.remoteForeground": "#5C6A72",
+      "statusBarItem.hoverBackground": "#5C6A7214",
+
+      "input.background": "#F8F4E8",
+      "input.border": "#5C6A7226",
+      "input.foreground": "#2D353B",
+      "dropdown.background": "#F8F4E8",
+      "dropdown.border": "#5C6A7226",
+      "badge.background": "#E6E2CC",
+      "badge.foreground": "#2D353B",
+      "button.background": "#3A94C5",
+      "button.foreground": "#FDF6E3",
+      "button.hoverBackground": "#3384B1",
+      "progressBar.background": "#3A94C5"
+    }
+  },
+
+  "custom-ui-style.webview.enable": true,
+  "custom-ui-style.external.imports": [
+    "file:///__USERPROFILE__/.antigravity-ide/extensions/local.antigravity-custom-1.0.0/scripts/center-snap.js",
+    "file:///__USERPROFILE__/.antigravity-ide/extensions/local.antigravity-custom-1.0.0/scripts/left-workflow-rail.js",
+    "file:///__USERPROFILE__/.antigravity-ide/extensions/local.antigravity-custom-1.0.0/scripts/account-switcher.js",
+    "file:///__USERPROFILE__/.antigravity-ide/extensions/local.antigravity-custom-1.0.0/scripts/project-conversations-drawer.js"
+  ],
+  "custom-ui-style.stylesheet": {
+    ".monaco-workbench": {
+      "--agy-shell": "#393D49",
+      "--agy-card": "#2E3440",
+      "--agy-card-border": "rgba(255,255,255,0.08)",
+      "--agy-seam-border": "rgba(255,255,255,0.07)",
+      "--agy-glass-bg": "linear-gradient(180deg, rgba(255,255,255,0.095) 0%, rgba(255,255,255,0.05) 100%)",
+      "--agy-glass-border": "rgba(255,255,255,0.11)",
+      "--agy-glass-shadow": "inset 0 1px 0 rgba(255,255,255,0.13), 0 2px 6px rgba(0,0,0,0.15)",
+      "--agy-hover": "rgba(255,255,255,0.06)",
+      "--agy-row-hover": "rgba(255,255,255,0.045)",
+      "--agy-fg-active": "#F2F5FA",
+      "--agy-fg-hover": "#E5E9F0",
+      "--agy-fg-muted": "#9AA3B5",
+      "--agy-fg-unfocused": "#A3ABBA",
+      "--agy-focus-ring": "rgba(139,181,197,0.35)",
+      "--agy-toast-border": "rgba(255,255,255,0.10)",
+      "--agy-toast-shadow": "0 8px 24px rgba(0,0,0,0.35)",
+      "--agy-unfocused-bg": "rgba(255,255,255,0.04)",
+      "--agy-unfocused-border": "rgba(255,255,255,0.06)",
+      "background-color": "var(--agy-shell) !important"
+    },
+    ".monaco-workbench.vs": {
+      "--agy-shell": "#EFEBD4",
+      "--agy-card": "#FDF6E3",
+      "--agy-card-border": "rgba(92,106,114,0.16)",
+      "--agy-seam-border": "rgba(92,106,114,0.14)",
+      "--agy-glass-bg": "linear-gradient(180deg, rgba(255,255,255,0.78) 0%, rgba(255,255,255,0.48) 100%)",
+      "--agy-glass-border": "rgba(92,106,114,0.18)",
+      "--agy-glass-shadow": "inset 0 1px 0 rgba(255,255,255,0.85), 0 2px 6px rgba(60,71,77,0.10)",
+      "--agy-hover": "rgba(92,106,114,0.08)",
+      "--agy-row-hover": "rgba(92,106,114,0.055)",
+      "--agy-fg-active": "#2D353B",
+      "--agy-fg-hover": "#3A454D",
+      "--agy-fg-muted": "#7A8478",
+      "--agy-fg-unfocused": "#6C787F",
+      "--agy-focus-ring": "rgba(58,148,197,0.40)",
+      "--agy-toast-border": "rgba(92,106,114,0.16)",
+      "--agy-toast-shadow": "0 8px 24px rgba(60,71,77,0.16)",
+      "--agy-unfocused-bg": "rgba(92,106,114,0.05)",
+      "--agy-unfocused-border": "rgba(92,106,114,0.10)"
+    },
+    ".monaco-workbench .notifications-toasts": {
+      "left": "48px !important",
+      "z-index": "2700 !important"
+    },
+    ".monaco-workbench .notifications-toasts .notification-toast": {
+      "border-radius": "10px !important",
+      "border": "1px solid var(--agy-toast-border) !important",
+      "box-shadow": "var(--agy-toast-shadow) !important"
+    },
+    ".monaco-workbench .part.titlebar .window-appicon": {
+      "width": "48px !important",
+      "min-width": "48px !important"
+    },
+    ".monaco-workbench .part.statusbar .statusbar-item[id='status.host']": {
+      "width": "48px !important",
+      "min-width": "48px !important",
+      "padding": "0 !important",
+      "justify-content": "center !important"
+    },
+    ".monaco-workbench .part.statusbar .statusbar-item[id='status.host'] > a": {
+      "width": "100% !important",
+      "padding": "0 !important",
+      "justify-content": "center !important"
+    },
+    ".monaco-workbench > .monaco-grid-view .monaco-sash.vertical::before": {
+      "top": "44px !important",
+      "bottom": "16px !important",
+      "height": "auto !important",
+      "border-radius": "999px !important"
+    },
+    ".monaco-workbench > .monaco-grid-view .monaco-sash.horizontal::before": {
+      "left": "16px !important",
+      "right": "20px !important",
+      "width": "auto !important",
+      "border-radius": "999px !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .content > .composite .monaco-scrollable-element > .scrollbar.vertical": {
+      "clip-path": "inset(10px 0px 14px 0px round 999px) !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .content > .composite .monaco-scrollable-element > .scrollbar.vertical > .slider": {
+      "border-radius": "999px !important"
+    },
+    ".monaco-workbench .part.editor .split-view-container > .split-view-view:last-child .editor-group-container > .editor-container .monaco-editor .scrollbar.vertical": {
+      "right": "7px !important",
+      "clip-path": "inset(10px 0px 14px 0px round 999px) !important"
+    },
+    ".monaco-workbench .part.editor .editor-group-container > .editor-container .monaco-editor .scrollbar.vertical > .slider, .monaco-workbench .part.panel .scrollbar.vertical > .slider, .monaco-workbench .part.sidebar .scrollbar.vertical > .slider": {
+      "border-radius": "999px !important"
+    },
+
+    ".monaco-workbench .part.titlebar .menubar .menubar-menu-button": {
+      "font-size": "13.5px !important",
+      "padding": "0 2px !important"
+    },
+    ".monaco-workbench .part.titlebar .menubar .menubar-menu-button .menubar-menu-title": {
+      "padding": "4px 9px !important",
+      "border-radius": "7px !important",
+      "transition": "background-color 140ms ease, color 140ms ease"
+    },
+    ".monaco-workbench .part.titlebar .menubar .menubar-menu-button:hover .menubar-menu-title": {
+      "background-color": "var(--agy-hover) !important",
+      "color": "var(--agy-fg-active) !important"
+    },
+    ".monaco-workbench .part.titlebar .action-label.codicon": {
+      "font-size": "17px !important"
+    },
+    ".monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Customize Layout']), .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Configure Layout']), .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Toggle Agent']), .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Toggle Panel']), .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Toggle Primary Side Bar']), .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Quick Open']), .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Editor-Specific Settings'])": {
+      "width": "0 !important",
+      "min-width": "0 !important",
+      "padding": "0 !important",
+      "margin": "0 !important",
+      "overflow": "hidden !important",
+      "opacity": "0 !important",
+      "pointer-events": "none !important"
+    },
+    ".monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Quick Open'])::after": {
+      "display": "none !important"
+    },
+
+    ".monaco-workbench .part.activitybar > .content": {
+      "padding-top": "4px !important",
+      "overflow": "visible !important"
+    },
+    ".monaco-workbench .part.activitybar > .content .monaco-action-bar": {
+      "overflow": "visible !important"
+    },
+    ".monaco-workbench .part.activitybar > .content :not(.monaco-menu) > .monaco-action-bar .action-item": {
+      "margin": "6px auto !important",
+      "width": "32px !important",
+      "height": "32px !important",
+      "border-radius": "9px !important",
+      "display": "flex !important",
+      "align-items": "center !important",
+      "justify-content": "center !important",
+      "border": "1px solid transparent !important",
+      "box-sizing": "border-box !important",
+      "overflow": "visible !important",
+      "transition": "background 160ms ease, border-color 160ms ease, box-shadow 160ms ease"
+    },
+    ".monaco-workbench .part.activitybar > .content :not(.monaco-menu) > .monaco-action-bar .action-label.codicon": {
+      "font-size": "19px !important",
+      "width": "30px !important",
+      "height": "30px !important",
+      "line-height": "30px !important"
+    },
+    ".monaco-workbench .part.activitybar > .content :not(.monaco-menu) > .monaco-action-bar .action-item:has([aria-label='Conversations'])": {
+      "display": "none !important"
+    },
+    ".monaco-workbench .part.activitybar > .content :not(.monaco-menu) > .monaco-action-bar .action-item:hover:not(.checked)": {
+      "background": "var(--agy-hover) !important"
+    },
+    ".monaco-workbench .part.activitybar > .content :not(.monaco-menu) > .monaco-action-bar .action-item.checked": {
+      "background": "var(--agy-glass-bg) !important",
+      "border": "1px solid var(--agy-glass-border) !important",
+      "box-shadow": "var(--agy-glass-shadow) !important"
+    },
+    ".monaco-workbench .part.activitybar > .content :not(.monaco-menu) > .monaco-action-bar .action-item.checked .active-item-indicator::before": {
+      "display": "none !important"
+    },
+    ".monaco-workbench .part.activitybar > .content :not(.monaco-menu) > .monaco-action-bar .badge": {
+      "overflow": "visible !important",
+      "pointer-events": "none !important"
+    },
+    ".monaco-workbench .part.activitybar > .content :not(.monaco-menu) > .monaco-action-bar .badge .badge-content": {
+      "top": "-5px !important",
+      "right": "-5px !important",
+      "min-width": "16px !important",
+      "height": "16px !important",
+      "line-height": "13px !important",
+      "padding": "0 4px !important",
+      "font-size": "10px !important",
+      "font-weight": "700 !important",
+      "border-radius": "999px !important",
+      "box-sizing": "border-box !important",
+      "border": "1.5px solid var(--agy-shell) !important",
+      "box-shadow": "0 2px 5px rgba(0,0,0,0.30) !important"
+    },
+
+    ".monaco-workbench .part.editor, .monaco-workbench .part.editor > .content, .monaco-workbench .part.editor > .content .editor-group-container": {
+      "background-color": "var(--agy-shell) !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container.empty": {
+      "position": "relative !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container.empty::before": {
+      "content": "''",
+      "position": "absolute",
+      "inset": "32px 6px 4px 0px",
+      "background-color": "var(--agy-card)",
+      "border": "1px solid var(--agy-card-border)",
+      "border-radius": "0px 12px 12px 0px",
+      "pointer-events": "none",
+      "z-index": "0"
+    },
+    ".monaco-workbench:not(.nopanel) .part.editor > .content .editor-group-container.empty::before": {
+      "inset": "32px 6px 0px 0px !important",
+      "border-bottom": "none !important",
+      "border-radius": "0px 12px 0px 0px !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.editor > .content .editor-group-container.empty::before": {
+      "inset": "32px 6px 4px 6px !important",
+      "border-radius": "12px !important"
+    },
+    ".monaco-workbench.noauxiliarybar:not(.nopanel) .part.editor > .content .editor-group-container.empty::before": {
+      "inset": "32px 6px 0px 6px !important",
+      "border-bottom": "none !important",
+      "border-radius": "12px 12px 0px 0px !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container.empty > .antigravity-welcome-container": {
+      "position": "relative !important",
+      "z-index": "1 !important",
+      "padding-top": "28px !important",
+      "box-sizing": "border-box !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container.empty .antigravity-welcome-header": {
+      "opacity": "0.35 !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container.empty .antigravity-welcome-shortcut": {
+      "opacity": "0.52 !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container > .editor-container": {
+      "position": "relative",
+      "background-color": "var(--agy-card) !important",
+      "clip-path": "inset(2px 0px 4px 0px)"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container > .editor-container::after": {
+      "content": "''",
+      "position": "absolute",
+      "inset": "2px 0px 4px 0px",
+      "border-top": "1px solid var(--agy-card-border)",
+      "border-bottom": "1px solid var(--agy-card-border)",
+      "border-left": "1px solid var(--agy-seam-border)",
+      "border-radius": "0px",
+      "pointer-events": "none",
+      "z-index": "50"
+    },
+    ".monaco-workbench .part.editor .split-view-container > .split-view-view:last-child .editor-group-container > .editor-container": {
+      "clip-path": "inset(2px 6px 4px 0px round 0px 12px 12px 0px)"
+    },
+    ".monaco-workbench .part.editor .split-view-container > .split-view-view:last-child .editor-group-container > .editor-container::after": {
+      "inset": "2px 6px 4px 0px",
+      "border": "1px solid var(--agy-card-border)",
+      "border-left-color": "var(--agy-seam-border)",
+      "border-radius": "0px 12px 12px 0px"
+    },
+    ".monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child:last-child .editor-group-container > .editor-container": {
+      "clip-path": "inset(2px 6px 4px 6px round 12px) !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child:last-child .editor-group-container > .editor-container::after": {
+      "inset": "2px 6px 4px 6px !important",
+      "border": "1px solid var(--agy-card-border) !important",
+      "border-radius": "12px !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child:not(:last-child) .editor-group-container > .editor-container": {
+      "clip-path": "inset(2px 0px 4px 6px round 12px 0px 0px 12px) !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child:not(:last-child) .editor-group-container > .editor-container::after": {
+      "inset": "2px 0px 4px 6px !important",
+      "border-top": "1px solid var(--agy-card-border) !important",
+      "border-left": "1px solid var(--agy-card-border) !important",
+      "border-bottom": "1px solid var(--agy-card-border) !important",
+      "border-right": "none !important",
+      "border-radius": "12px 0px 0px 12px !important"
+    },
+
+    ".monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child": {
+      "padding-left": "42px !important",
+      "box-sizing": "border-box !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child .editor-group-container > .editor-container .monaco-editor, .monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child .editor-group-container > .editor-container .monaco-editor > .overflow-guard": {
+      "width": "100% !important",
+      "max-width": "100% !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child .editor-group-container > .editor-container .monaco-editor .editor-scrollable": {
+      "width": "auto !important",
+      "right": "0 !important"
+    },
+    ".monaco-workbench .part.auxiliarybar": {
+      "position": "relative !important",
+      "height": "100% !important",
+      "background-color": "var(--agy-shell) !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer": {
+      "height": "30px !important",
+      "min-height": "30px !important",
+      "max-height": "30px !important",
+      "padding": "0 108px 0 58px !important",
+      "align-items": "center !important",
+      "background-color": "var(--agy-shell) !important",
+      "border-bottom": "none !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .title": {
+      "position": "absolute !important",
+      "top": "0 !important",
+      "right": "8px !important",
+      "height": "30px !important",
+      "width": "auto !important",
+      "padding": "0 !important",
+      "background": "transparent !important",
+      "border": "none !important",
+      "z-index": "20 !important",
+      "align-items": "center !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .title > .title-label": {
+      "display": "none !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .title > .title-actions": {
+      "height": "30px !important",
+      "display": "flex !important",
+      "align-items": "center !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .content": {
+      "height": "calc(100% - 36px) !important",
+      "max-height": "calc(100% - 36px) !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .actions-container": {
+      "display": "flex !important",
+      "align-items": "center !important",
+      "gap": "6px !important",
+      "height": "30px !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .action-item": {
+      "width": "auto !important",
+      "height": "24px !important",
+      "min-width": "32px !important",
+      "margin": "0 !important",
+      "padding": "0 11px 0 9px !important",
+      "border-radius": "999px !important",
+      "border": "1px solid transparent !important",
+      "background": "transparent !important",
+      "display": "flex !important",
+      "align-items": "center !important",
+      "justify-content": "center !important",
+      "box-sizing": "border-box !important",
+      "transition": "background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .action-item .action-label": {
+      "width": "auto !important",
+      "height": "22px !important",
+      "line-height": "22px !important",
+      "padding": "0 !important",
+      "margin": "0 !important",
+      "gap": "6px !important",
+      "font-size": "15px !important",
+      "color": "var(--agy-fg-muted) !important",
+      "display": "inline-flex !important",
+      "align-items": "center !important",
+      "justify-content": "center !important",
+      "position": "relative !important",
+      "-webkit-mask-position": "center !important",
+      "-webkit-mask-repeat": "no-repeat !important",
+      "-webkit-mask-size": "16px !important",
+      "background-position": "center !important",
+      "background-repeat": "no-repeat !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .action-item .action-label::before": {
+      "position": "static !important",
+      "left": "auto !important",
+      "margin": "0 !important",
+      "font-size": "15px !important",
+      "line-height": "1 !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .action-item .action-label.codicon:not([aria-label^='More']):not([aria-label^='Additional Views'])::after": {
+      "content": "attr(data-agy-label) !important",
+      "font-family": "'Segoe UI', system-ui, -apple-system, sans-serif !important",
+      "font-size": "12px !important",
+      "font-weight": "500 !important",
+      "line-height": "22px !important",
+      "letter-spacing": "0.01em !important",
+      "white-space": "nowrap !important",
+      "color": "inherit !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .action-item:hover:not(.checked)": {
+      "background": "var(--agy-hover) !important",
+      "color": "var(--agy-fg-hover) !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .action-item.checked": {
+      "background": "var(--agy-glass-bg) !important",
+      "border": "1px solid var(--agy-glass-border) !important",
+      "box-shadow": "var(--agy-glass-shadow) !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .action-item.checked .action-label": {
+      "color": "var(--agy-fg-active) !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .header-or-footer > .composite-bar-container > .composite-bar > .monaco-action-bar .action-item.checked .active-item-indicator::before": {
+      "display": "none !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .content > .composite": {
+      "margin": "2px 0 0 48px !important",
+      "width": "calc(100% - 47px) !important",
+      "height": "100% !important",
+      "background-color": "var(--agy-card) !important",
+      "border-radius": "12px 0px 0px 12px !important",
+      "border-top": "1px solid var(--agy-card-border) !important",
+      "border-left": "1px solid var(--agy-card-border) !important",
+      "border-bottom": "1px solid var(--agy-card-border) !important",
+      "box-sizing": "border-box !important",
+      "overflow": "hidden !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .content .pane-header, .monaco-workbench .part.auxiliarybar > .content .pane-body, .monaco-workbench .part.auxiliarybar > .content .monaco-list-rows, .monaco-workbench .part.auxiliarybar > .content .monaco-pane-view, .monaco-workbench .part.auxiliarybar > .content .extensions-viewlet": {
+      "background-color": "var(--agy-card) !important"
+    },
+    ".monaco-workbench .part.auxiliarybar > .content > .composite .monaco-pane-view, .monaco-workbench .part.auxiliarybar > .content > .composite .monaco-pane-view .pane, .monaco-workbench .part.auxiliarybar > .content > .composite .monaco-pane-view .pane-body, .monaco-workbench .part.auxiliarybar > .content > .composite .monaco-pane-view .welcome-view-content, .monaco-workbench .part.auxiliarybar > .content > .composite .monaco-scrollable-element": {
+      "max-width": "100% !important",
+      "box-sizing": "border-box !important"
+    },
+    ".monaco-workbench:not(.nopanel) .part.editor > .content .editor-group-container > .editor-container": {
+      "clip-path": "inset(2px 0px 0px 0px) !important"
+    },
+    ".monaco-workbench:not(.nopanel) .part.editor > .content .editor-group-container > .editor-container::after": {
+      "inset": "2px 0px 0px 0px !important",
+      "border-bottom": "none !important",
+      "border-radius": "0px !important"
+    },
+    ".monaco-workbench:not(.nopanel) .part.editor .split-view-container > .split-view-view:last-child .editor-group-container > .editor-container": {
+      "clip-path": "inset(2px 6px 0px 0px round 0px 12px 0px 0px) !important"
+    },
+    ".monaco-workbench:not(.nopanel) .part.editor .split-view-container > .split-view-view:last-child .editor-group-container > .editor-container::after": {
+      "inset": "2px 6px 0px 0px !important",
+      "border-bottom": "none !important",
+      "border-radius": "0px 12px 0px 0px !important"
+    },
+    ".monaco-workbench.noauxiliarybar:not(.nopanel) .part.editor .split-view-container > .split-view-view:first-child:last-child .editor-group-container > .editor-container": {
+      "clip-path": "inset(2px 6px 0px 6px round 12px 12px 0px 0px) !important"
+    },
+    ".monaco-workbench.noauxiliarybar:not(.nopanel) .part.editor .split-view-container > .split-view-view:first-child:last-child .editor-group-container > .editor-container::after": {
+      "inset": "2px 6px 0px 6px !important",
+      "border-bottom": "none !important",
+      "border-radius": "12px 12px 0px 0px !important"
+    },
+    ".monaco-workbench.noauxiliarybar:not(.nopanel) .part.editor .split-view-container > .split-view-view:first-child:not(:last-child) .editor-group-container > .editor-container": {
+      "clip-path": "inset(2px 0px 0px 6px round 12px 0px 0px 0px) !important"
+    },
+    ".monaco-workbench.noauxiliarybar:not(.nopanel) .part.editor .split-view-container > .split-view-view:first-child:not(:last-child) .editor-group-container > .editor-container::after": {
+      "inset": "2px 0px 0px 6px !important",
+      "border-bottom": "none !important",
+      "border-right": "none !important",
+      "border-radius": "12px 0px 0px 0px !important"
+    },
+    ".monaco-workbench .part.panel": {
+      "position": "relative",
+      "background-color": "var(--agy-card) !important",
+      "border-top": "none !important",
+      "clip-path": "inset(0px 6px 4px 0px round 0px 0px 12px 0px) !important"
+    },
+    ".monaco-workbench .part.panel::after": {
+      "content": "''",
+      "position": "absolute",
+      "inset": "0px 6px 4px 0px",
+      "border": "1px solid var(--agy-card-border)",
+      "border-left-color": "var(--agy-seam-border)",
+      "border-radius": "0px 0px 12px 0px",
+      "pointer-events": "none",
+      "z-index": "50"
+    },
+    ".monaco-workbench.noauxiliarybar .part.panel": {
+      "padding-left": "42px !important",
+      "box-sizing": "border-box !important",
+      "clip-path": "inset(0px 6px 4px 48px round 0px 0px 12px 12px) !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.panel::after": {
+      "inset": "0px 6px 4px 48px !important",
+      "border-radius": "0px 0px 12px 12px !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.panel > .composite.title": {
+      "padding-left": "18px !important"
+    },
+    ".monaco-workbench.noauxiliarybar .part.panel > .content": {
+      "padding-left": "6px !important",
+      "padding-right": "6px !important",
+      "padding-bottom": "4px !important",
+      "box-sizing": "border-box !important"
+    },
+    ".monaco-workbench .part.panel > .composite.title": {
+      "border-top": "none !important",
+      "padding-left": "12px !important",
+      "padding-right": "12px !important"
+    },
+    ".monaco-workbench .part.panel > .content": {
+      "padding-right": "6px !important",
+      "padding-bottom": "4px !important",
+      "box-sizing": "border-box !important"
+    },
+
+    ".monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-and-actions-container": {
+      "padding": "0 12px 0 10px !important",
+      "align-items": "center !important",
+      "border-bottom": "none !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-and-actions-container > .monaco-scrollable-element": {
+      "margin-right": "8px !important"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container": {
+      "align-items": "center !important",
+      "gap": "6px !important"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab": {
+      "height": "24px !important",
+      "line-height": "24px !important",
+      "padding": "0 8px 0 11px !important",
+      "margin": "0 !important",
+      "border-radius": "999px !important",
+      "border": "1px solid transparent !important",
+      "background": "transparent !important",
+      "box-sizing": "border-box !important",
+      "align-items": "center !important",
+      "transition": "background 150ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab .tab-label": {
+      "line-height": "22px !important",
+      "height": "22px !important",
+      "display": "flex !important",
+      "align-items": "center !important"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab .label-name": {
+      "font-size": "12px !important",
+      "font-weight": "500 !important"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab .monaco-icon-label": {
+      "line-height": "22px !important",
+      "display": "flex !important",
+      "align-items": "center !important"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab > .tab-actions": {
+      "width": "20px !important",
+      "height": "22px !important",
+      "display": "flex !important",
+      "align-items": "center !important",
+      "justify-content": "center !important",
+      "margin-left": "2px !important"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab > .tab-actions > .monaco-action-bar": {
+      "width": "20px !important"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab:hover:not(.active)": {
+      "background": "var(--agy-hover) !important",
+      "color": "var(--agy-fg-hover) !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container.active .tabs-container > .tab.active": {
+      "background": "var(--agy-glass-bg) !important",
+      "border": "1px solid var(--agy-glass-border) !important",
+      "box-shadow": "var(--agy-glass-shadow) !important",
+      "color": "var(--agy-fg-active) !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container:not(.active) .tabs-container > .tab.active": {
+      "background": "var(--agy-unfocused-bg) !important",
+      "border": "1px solid var(--agy-unfocused-border) !important",
+      "box-shadow": "none !important",
+      "color": "var(--agy-fg-unfocused) !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-label.codicon": {
+      "font-size": "17px !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Open Preview to the Side']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Show Source']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Go Back']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Go Forward'])": {
+      "display": "none !important"
+    },
+
+    ".monaco-workbench .part.sidebar > .title": {
+      "height": "30px !important",
+      "padding-left": "12px !important",
+      "padding-right": "10px !important",
+      "align-items": "center !important"
+    },
+    ".monaco-workbench .part.sidebar > .title > .title-label h2": {
+      "line-height": "30px !important",
+      "font-size": "12px !important"
+    },
+    ".monaco-workbench .part.sidebar .pane > .pane-header": {
+      "height": "26px !important",
+      "padding-left": "10px !important",
+      "padding-right": "10px !important"
+    },
+    ".monaco-workbench .part.sidebar .pane-body .monaco-list-rows": {
+      "padding-top": "3px !important"
+    },
+    ".monaco-workbench .part.sidebar .monaco-list-row": {
+      "left": "0 !important",
+      "width": "100% !important",
+      "padding-left": "8px !important",
+      "padding-right": "12px !important",
+      "border": "none !important",
+      "background": "transparent !important",
+      "box-shadow": "none !important",
+      "overflow": "visible !important",
+      "z-index": "1 !important"
+    },
+    ".monaco-workbench .part.sidebar .monaco-list-row::before": {
+      "content": "''",
+      "position": "absolute",
+      "inset": "0.5px 8px",
+      "border-radius": "7px",
+      "border": "1px solid transparent",
+      "background": "transparent",
+      "pointer-events": "none",
+      "z-index": "-1",
+      "transition": "background 150ms ease, border-color 150ms ease, box-shadow 150ms ease"
+    },
+    ".monaco-workbench .part.sidebar .monaco-list-row:hover:not(.selected):not(.monaco-tree-sticky-row)::before": {
+      "background": "var(--agy-row-hover) !important"
+    },
+    ".monaco-workbench .part.sidebar .monaco-list-row.selected:not(.monaco-tree-sticky-row)": {
+      "z-index": "2 !important",
+      "color": "var(--agy-fg-active) !important"
+    },
+    ".monaco-workbench .part.sidebar .monaco-list-row.selected:not(.monaco-tree-sticky-row)::before": {
+      "background": "var(--agy-glass-bg) !important",
+      "border": "1px solid var(--agy-glass-border) !important",
+      "box-shadow": "var(--agy-glass-shadow) !important"
+    },
+    ".monaco-workbench .part.sidebar .monaco-list-row.focused:not(.selected):not(.monaco-tree-sticky-row)::before": {
+      "background": "transparent !important",
+      "border": "1px solid var(--agy-focus-ring) !important",
+      "box-shadow": "none !important"
+    },
+    ".monaco-workbench .part.sidebar .monaco-tree-sticky-row::before": {
+      "display": "none !important"
+    }
+  },
+  "custom-ui-style.webview.stylesheet": {
+    "html:has(body.vscode-dark)": {
+      "--vscode-sideBar-background": "#2E3440 !important"
+    },
+    "html:has(body.vscode-light)": {
+      "--vscode-sideBar-background": "#FDF6E3 !important"
+    },
+    "html:has(#jetski-frame), body:has(#jetski-frame)": {
+      "background-color": "transparent !important",
+      "overflow": "hidden !important"
+    },
+    "body:has(#jetski-frame)::before": {
+      "content": "''",
+      "position": "absolute",
+      "top": "0px !important",
+      "left": "0px !important",
+      "width": "100% !important",
+      "height": "calc(100% - 3px) !important",
+      "border-radius": "11px 0px 0px 11px !important",
+      "border": "none !important",
+      "box-sizing": "border-box !important",
+      "background-color": "#2E3440 !important",
+      "pointer-events": "none !important",
+      "z-index": "0 !important"
+    },
+    "body.vscode-light:has(#jetski-frame)::before": {
+      "background-color": "#FDF6E3 !important"
+    },
+    "#jetski-frame": {
+      "top": "0px !important",
+      "left": "0px !important",
+      "width": "100% !important",
+      "height": "calc(100% - 3px) !important",
+      "border-radius": "11px 0px 0px 11px !important",
+      "border": "none !important",
+      "box-sizing": "border-box !important",
+      "background-color": "#2E3440 !important",
+      "z-index": "1 !important"
+    },
+    "body.vscode-light #jetski-frame": {
+      "background-color": "#FDF6E3 !important"
+    },
+    "body.vscode-dark:has(#jetski-frame)::after": {
+      "content": "''",
+      "position": "absolute",
+      "top": "0px !important",
+      "left": "0px !important",
+      "width": "100% !important",
+      "height": "calc(100% - 3px) !important",
+      "border-radius": "11px 0px 0px 11px !important",
+      "background-color": "#2E3440 !important",
+      "mix-blend-mode": "lighten !important",
+      "pointer-events": "none !important",
+      "z-index": "999 !important"
+    },
+    "body.vscode-body": {
+      "padding": "20px 28px !important",
+      "line-height": "1.7 !important"
+    },
+    "body.vscode-body h1": {
+      "font-size": "1.55em !important",
+      "font-weight": "600 !important",
+      "border-bottom": "1px solid rgba(255,255,255,0.08) !important",
+      "padding-bottom": "0.35em !important",
+      "margin-top": "0.2em !important"
+    },
+    "body.vscode-body.vscode-light h1": {
+      "border-bottom": "1px solid rgba(92,106,114,0.14) !important"
+    },
+    "body.vscode-body h2": {
+      "font-size": "1.25em !important",
+      "font-weight": "600 !important",
+      "border-bottom": "1px solid rgba(255,255,255,0.06) !important",
+      "padding-bottom": "0.25em !important"
+    },
+    "body.vscode-body.vscode-light h2": {
+      "border-bottom": "1px solid rgba(92,106,114,0.10) !important"
+    },
+    "body.vscode-body hr": {
+      "border": "none !important",
+      "border-top": "1px solid rgba(255,255,255,0.08) !important",
+      "margin": "1.2em 0 !important"
+    },
+    "body.vscode-body.vscode-light hr": {
+      "border-top": "1px solid rgba(92,106,114,0.14) !important"
+    },
+    "body.vscode-body :not(pre) > code": {
+      "background-color": "rgba(255,255,255,0.07) !important",
+      "border-radius": "5px !important",
+      "padding": "1px 5px !important"
+    },
+    "body.vscode-body.vscode-light :not(pre) > code": {
+      "background-color": "rgba(92,106,114,0.08) !important"
+    },
+    "body.vscode-body pre code": {
+      "background-color": "transparent !important",
+      "padding": "0 !important",
+      "border-radius": "0 !important"
+    },
+    "body.vscode-body pre": {
+      "background-color": "rgba(255,255,255,0.035) !important",
+      "border": "1px solid rgba(255,255,255,0.08) !important",
+      "border-radius": "8px !important",
+      "padding": "12px 14px !important"
+    },
+    "body.vscode-body.vscode-light pre": {
+      "background-color": "rgba(92,106,114,0.05) !important",
+      "border": "1px solid rgba(92,106,114,0.14) !important"
+    },
+    "body.vscode-body::-webkit-scrollbar, #jetski-frame::-webkit-scrollbar": {
+      "width": "8px !important",
+      "height": "8px !important"
+    },
+    "body.vscode-body::-webkit-scrollbar-track": {
+      "background": "transparent !important",
+      "margin": "12px 0 !important"
+    },
+    "body.vscode-body::-webkit-scrollbar-thumb": {
+      "background-color": "rgba(76,86,106,0.45) !important",
+      "border-radius": "999px !important",
+      "border": "2px solid transparent !important",
+      "background-clip": "padding-box !important"
+    },
+    "body.vscode-body.vscode-light::-webkit-scrollbar-thumb": {
+      "background-color": "rgba(135,150,134,0.45) !important"
+    },
+    "body.vscode-body::-webkit-scrollbar-thumb:hover": {
+      "background-color": "rgba(139,181,197,0.55) !important"
+    },
+    "body.vscode-body.vscode-light::-webkit-scrollbar-thumb:hover": {
+      "background-color": "rgba(58,148,197,0.55) !important"
+    }
+  },
+  "security.promptForLocalFileProtocolHandling": false,
+  "explorer.confirmDragAndDrop": false,
+  "workbench.preferredDarkColorTheme": "Nord"
+}

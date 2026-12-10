@@ -1,0 +1,5 @@
+{
+  // Allow local DevTools inspection & screenshots on normal launch (127.0.0.1 only).
+  // Merge this key into your existing %USERPROFILE%\.antigravity-ide\argv.json if needed.
+  "remote-debugging-port": "9223"
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "key": "ctrl+alt+shift+d",
+    "command": "antigravity.toggleInlineDiff"
+  },
+  {
+    "key": "ctrl+alt+shift+up",
+    "command": "antigravity.dynamic.conversation.selectPrevious"
+  },
+  {
+    "key": "ctrl+alt+shift+down",
+    "command": "antigravity.dynamic.conversation.selectNext"
+  }
+]
