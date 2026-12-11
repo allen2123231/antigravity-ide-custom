@@ -107,7 +107,7 @@ function loadProjectsMap(wsSet) {
 }
 
 function parseAnnotation(conversationId) {
-  const result = { title: '', archived: false, pinned: false };
+  const result = { title: '', archived: false, pinned: false, lastUserViewMs: 0 };
   if (!conversationId) return result;
   const p = path.join(ANNOTATIONS_DIR, `${conversationId}.pbtxt`);
   if (!fs.existsSync(p)) return result;
@@ -123,6 +123,14 @@ function parseAnnotation(conversationId) {
     }
     result.archived = /\barchived\s*:\s*true\b/.test(content);
     result.pinned = /\bpinned\s*:\s*true\b/.test(content);
+    const viewMatch = content.match(
+      /\blast_user_view_time\s*:\s*\{\s*seconds\s*:\s*(\d+)(?:\s+nanos\s*:\s*(\d+))?/
+    );
+    if (viewMatch) {
+      const sec = Number(viewMatch[1]) || 0;
+      const nanos = Number(viewMatch[2]) || 0;
+      result.lastUserViewMs = sec * 1000 + Math.floor(nanos / 1e6);
+    }
   } catch (_) {
     // 讀取失敗時退回預設註解
   }
@@ -260,7 +268,8 @@ function loadConversations(workspaceFsPaths = [], options = {}) {
       isCurrentProject,
       isRunning,
       pinned: ann.pinned,
-      archived: ann.archived
+      archived: ann.archived,
+      lastUserViewMs: ann.lastUserViewMs || 0
     };
 
     if (isCurrentProject) {
@@ -278,6 +287,24 @@ function loadConversations(workspaceFsPaths = [], options = {}) {
   projectConversations.sort(sortConversations);
   otherConversations.sort(sortConversations);
 
+  let recentViewedId = '';
+  let recentViewedAtMs = 0;
+  for (const conv of projectConversations) {
+    if (conv.archived) continue;
+    const score = conv.lastUserViewMs || 0;
+    if (score > recentViewedAtMs) {
+      recentViewedAtMs = score;
+      recentViewedId = conv.id;
+    }
+  }
+  if (!recentViewedId) {
+    const firstActive = projectConversations.find((c) => !c.archived);
+    if (firstActive) {
+      recentViewedId = firstActive.id;
+      recentViewedAtMs = firstActive.updatedAtMs || 0;
+    }
+  }
+
   const workspaceNames = (Array.isArray(workspaceFsPaths) ? workspaceFsPaths : [])
     .map((p) => path.basename(String(p || '')))
     .filter(Boolean);
@@ -288,7 +315,9 @@ function loadConversations(workspaceFsPaths = [], options = {}) {
     otherConversations: otherConversations.slice(0, otherLimit),
     matchedProjectNames,
     workspaceNames,
-    workspaceKey
+    workspaceKey,
+    recentViewedId,
+    recentViewedAtMs
   };
 }
 

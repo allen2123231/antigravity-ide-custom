@@ -5,11 +5,59 @@
   const STYLE_ID = 'agy-left-workflow-rail-style';
   const RAIL_ID = 'agy-left-workflow-rail';
 
+  function svgMask(size, path) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><path d="${path}"/></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  }
+
+  const AGENT_MASK = svgMask(180, 'M144.248 149.062c7.5 5.626 18.75 1.876 8.437-8.437-30.937-30-24.375-112.5-62.812-112.5-38.438 0-31.875 82.5-62.813 112.5-11.25 11.25.938 14.063 8.438 8.437 29.062-19.687 27.187-54.375 54.375-54.375 27.187 0 25.312 34.688 54.375 54.375Z');
+  const CODEX_MASK = svgMask(24, 'M13.798 23.976a5.7 5.7 0 0 1-2.26-.456 6.1 6.1 0 0 1-1.903-1.27 5.7 5.7 0 0 1-1.88.311 5.75 5.75 0 0 1-2.95-.79 6.2 6.2 0 0 1-2.188-2.159q-.81-1.366-.809-3.045 0-.695.19-1.51a6.4 6.4 0 0 1-1.475-2.038A5.95 5.95 0 0 1 0 10.573Q0 9.278.547 8.08q.547-1.2 1.523-2.062a5.5 5.5 0 0 1 2.307-1.223A5.7 5.7 0 0 1 5.472 2.35 6.1 6.1 0 0 1 7.565.623 5.8 5.8 0 0 1 10.206 0q1.19 0 2.26.456a6.1 6.1 0 0 1 1.903 1.27 5.7 5.7 0 0 1 1.88-.311q1.594 0 2.95.79a6 6 0 0 1 2.165 2.159q.832 1.366.832 3.045 0 .695-.19 1.51a6.3 6.3 0 0 1 1.475 2.062q.523 1.15.523 2.422a5.9 5.9 0 0 1-.547 2.493q-.547 1.2-1.546 2.086a5.4 5.4 0 0 1-2.284 1.199 5.56 5.56 0 0 1-1.118 2.445 5.9 5.9 0 0 1-2.07 1.727 5.8 5.8 0 0 1-2.64.623m-5.876-2.997q1.19 0 2.07-.504l4.472-2.589a.53.53 0 0 0 .238-.455v-2.062L8.945 18.7a.96.96 0 0 1-1.047 0l-4.496-2.613a.7.7 0 0 1-.024.168v.287q0 1.224.571 2.254a4.24 4.24 0 0 0 1.642 1.583q1.047.6 2.331.599m.238-3.908a.6.6 0 0 0 .262.072q.118 0 .238-.072l1.784-1.031-5.734-3.357q-.522-.312-.523-.935V6.545a4.3 4.3 0 0 0-1.903 1.63 4.25 4.25 0 0 0-.714 2.398q0 1.176.595 2.254.594 1.08 1.546 1.63zm5.638 5.323q1.26 0 2.284-.576a4.3 4.3 0 0 0 1.618-1.582q.595-1.008.595-2.254v-5.179a.47.47 0 0 0-.238-.431l-1.808-1.055v6.689q0 .624-.524.935l-4.496 2.613a4.3 4.3 0 0 0 2.57.84m.904-8.776v-3.26l-2.688-1.535-2.712 1.535v3.26l2.712 1.535zM7.756 5.97q0-.623.523-.935l4.496-2.613a4.3 4.3 0 0 0-2.569-.84q-1.26 0-2.284.576A4.3 4.3 0 0 0 6.304 3.74q-.57 1.008-.57 2.254v5.155q0 .287.237.455l1.785 1.055zM19.84 17.43a4.16 4.16 0 0 0 1.88-1.63 4.33 4.33 0 0 0 .713-2.397q0-1.176-.595-2.254-.594-1.08-1.546-1.63l-4.449-2.59q-.143-.096-.261-.072a.46.46 0 0 0-.238.072L13.56 7.936l5.758 3.38a.9.9 0 0 1 .38.384q.143.216.143.528zM15.059 5.25q.524-.335 1.047 0l4.52 2.662V7.48q0-1.15-.57-2.181A4.14 4.14 0 0 0 18.46 3.62q-1.023-.623-2.379-.623-1.19 0-2.07.503L9.54 6.09a.53.53 0 0 0-.238.455v2.062z');
+
   function injectStyle() {
     if (document.getElementById(STYLE_ID)) return;
     const style = document.createElement('style');
     style.id = STYLE_ID;
     style.textContent = `
+      .antigravity-nudge ul.primary li.agy-nudge-sep {
+        width: 1px;
+        align-self: stretch;
+        margin: 4px 2px;
+        background: var(--vscode-widget-border, rgba(255, 255, 255, 0.14));
+      }
+      .antigravity-nudge ul.primary li .agy-nudge-ai-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 7px;
+        white-space: nowrap;
+        line-height: 16px;
+      }
+      .antigravity-nudge .agy-nudge-logo {
+        width: 14px;
+        height: 14px;
+        flex: 0 0 14px;
+        display: inline-block;
+        background-color: currentColor;
+        -webkit-mask-position: center;
+        -webkit-mask-repeat: no-repeat;
+        -webkit-mask-size: contain;
+        mask-position: center;
+        mask-repeat: no-repeat;
+        mask-size: contain;
+        pointer-events: none;
+      }
+      .antigravity-nudge[data-agy-codex-nudge] .agy-nudge-chat-btn .keybinding {
+        display: none;
+      }
+      .antigravity-nudge[data-agy-codex-nudge] > ul.primary {
+        position: relative;
+        left: var(--agy-nudge-offset, 0px);
+        width: max-content;
+      }
+      .antigravity-nudge ul.dropdown .agy-nudge-navigation button {
+        flex-wrap: wrap;
+      }
+
       #${RAIL_ID} {
         --agy-rail-bg: var(--vscode-activityBar-background, #393D49);
         --agy-rail-fg: var(--vscode-activityBar-foreground, #F2F5FA);
@@ -151,15 +199,23 @@
         color: var(--agy-rail-fg);
       }
 
-      #${RAIL_ID} .agy-rail-btn[data-agy-id="ai-toggle"],
-      #${RAIL_ID} .agy-rail-btn[data-agy-id="terminal-toggle"],
-      #${RAIL_ID} .agy-rail-btn[data-agy-id="right-sidebar-toggle"] {
-        opacity: 0.72;
+      [id^="local.antigravity-custom.bridge"],
+      [id^="local.antigravity-custom.bridge"] a {
+        width: 0 !important;
+        min-width: 0 !important;
+        max-width: 0 !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+        opacity: 0 !important;
+        border: 0 !important;
       }
 
-      #${RAIL_ID} .agy-rail-btn[data-agy-id="ai-toggle"]:hover,
-      #${RAIL_ID} .agy-rail-btn[data-agy-id="terminal-toggle"]:hover,
-      #${RAIL_ID} .agy-rail-btn[data-agy-id="right-sidebar-toggle"]:hover {
+      #${RAIL_ID} .agy-rail-btn[data-agy-id="panel-toggle"] {
+        opacity: 0.76;
+      }
+
+      #${RAIL_ID} .agy-rail-btn[data-agy-id="panel-toggle"]:hover {
         opacity: 1;
       }
 
@@ -310,7 +366,7 @@
         mask-image: linear-gradient(90deg, transparent 0px, #000 28px, #000 calc(100% - 28px), transparent 100%);
       }
 
-      .monaco-workbench > div[data-agy-wv="editor"]::after {
+      .monaco-workbench div[data-agy-wv="editor"]::after {
         content: '';
         position: absolute;
         inset: var(--agy-wv-inset, 2px 6px 4px 0px);
@@ -324,6 +380,25 @@
       }
     `;
     document.head.appendChild(style);
+  }
+
+  const BRIDGE_IDS = {
+    sendToCodex: 'local.antigravity-custom.bridgeSendToCodex',
+    openCodex: 'local.antigravity-custom.bridgeOpenCodex',
+    openCodexPanel: 'local.antigravity-custom.bridgeOpenCodexPanel',
+    toggleAux: 'local.antigravity-custom.bridgeToggleAux',
+    togglePanel: 'local.antigravity-custom.bridgeTogglePanel'
+  };
+
+  function triggerBridge(bridgeId) {
+    const el = document.getElementById(bridgeId);
+    if (!el) return false;
+    const target = el.querySelector('a') || el;
+    if (target instanceof HTMLElement) {
+      target.click();
+      return true;
+    }
+    return false;
   }
 
   function clickTitlebarAction(prefix) {
@@ -381,61 +456,95 @@
     dispatchKeyOn(target, opts);
   }
 
+  function toggleAuxiliaryBar(sourceBtn) {
+    if (triggerBridge(BRIDGE_IDS.toggleAux)) return;
+    if (clickTitlebarAction('Toggle Secondary Side Bar')) return;
+    const wb = document.querySelector('.monaco-workbench');
+    const wasHidden = !!wb && wb.classList.contains('noauxiliarybar');
+    sendShortcut({ key: 'b', code: 'KeyB', keyCode: 66, ctrlKey: true, altKey: true }, sourceBtn);
+    setTimeout(() => {
+      const curWb = document.querySelector('.monaco-workbench');
+      const nowHidden = !!curWb && curWb.classList.contains('noauxiliarybar');
+      if (nowHidden === wasHidden) {
+        clickTitlebarAction('Toggle Agent');
+      }
+    }, 45);
+  }
+
+  function toggleBottomPanel(sourceBtn) {
+    if (triggerBridge(BRIDGE_IDS.togglePanel)) return;
+    if (!clickTitlebarAction('Toggle Panel')) {
+      sendShortcut({ key: 'j', code: 'KeyJ', keyCode: 74, ctrlKey: true }, sourceBtn);
+    }
+  }
+
   function ensureAiOpenThen(fn) {
     const wb = document.querySelector('.monaco-workbench');
     if (wb && wb.classList.contains('noauxiliarybar')) {
-      clickTitlebarAction('Toggle Agent');
+      if (!clickTitlebarAction('Toggle Agent')) {
+        toggleAuxiliaryBar(null);
+      }
       setTimeout(fn, 120);
     } else {
       fn();
     }
   }
 
-  const MIDDLE_ITEMS = [
+  const TOP_FIXED_ITEMS = [
     {
       id: 'project-conversations',
       icon: 'codicon-comment-discussion',
       tooltip: '專案對話清單 (Ctrl+Alt+C)',
       onClick: () => {
-        if (window.__agyProjectConversations && typeof window.__agyProjectConversations.toggle === 'function') {
-          window.__agyProjectConversations.toggle();
+        const drawer = window.__agyProjectConversations;
+        if (!drawer) return;
+        if (drawer.getState().provider) {
+          drawer.toggle();
+          return;
         }
-      }
-    },
-    {
-      id: 'ai-new',
-      icon: 'codicon-edit',
-      tooltip: '開新 AI 對話 (Ctrl+Shift+L)',
-      onClick: (_e, btn) => {
         ensureAiOpenThen(() => {
-          sendShortcut({ key: 'L', code: 'KeyL', keyCode: 76, ctrlKey: true, shiftKey: true }, btn);
-        });
-      }
-    },
-    {
-      id: 'ai-search',
-      icon: 'codicon-history',
-      tooltip: '搜尋 AI 對話（Shift：上一則／Alt：下一則）',
-      onClick: (e, btn) => {
-        ensureAiOpenThen(() => {
-          if (e.shiftKey) {
-            sendShortcut({ key: 'ArrowUp', code: 'ArrowUp', keyCode: 38, ctrlKey: true, altKey: true, shiftKey: true }, btn);
+          const tabs = readNativeAuxTabs();
+          const currentAi = tabs.find(tab => tab.checked && (/^Agent(?:\s*\(|$)/i.test(tab.label) || /codex/i.test(tab.label)));
+          if (currentAi) {
+            drawer.open();
             return;
           }
-          if (e.altKey) {
-            sendShortcut({ key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, ctrlKey: true, altKey: true, shiftKey: true }, btn);
-            return;
+          const agentTab = () => readNativeAuxTabs().find(tab => /^Agent(?:\s*\(|$)/i.test(tab.label));
+          const agent = agentTab();
+          if (!agent) return;
+          agent.nativeLabel.click();
+          const deadline = performance.now() + 1500;
+          function openWhenSelected() {
+            if (agentTab()?.checked) drawer.open();
+            else if (performance.now() < deadline) requestAnimationFrame(openWhenSelected);
           }
-          sendShortcut({ key: 'A', code: 'KeyA', keyCode: 65, ctrlKey: true, shiftKey: true }, btn);
+          openWhenSelected();
         });
       }
-    },
+    }
+  ];
+
+  function isCodexAuxActive() {
+    const workbench = document.querySelector('.monaco-workbench');
+    return !!workbench && !workbench.classList.contains('noauxiliarybar') &&
+      readNativeAuxTabs().some(tab => tab.checked && /codex/i.test(tab.label));
+  }
+
+  const GEMINI_CONTEXT_TIP = '送交目前上下文給 Gemini（Shift+點擊：送交給 Codex）';
+  const CODEX_CONTEXT_TIP = '送交目前檔案／選取區給 Codex（Shift+點擊：送交給 Gemini）';
+
+  const MIDDLE_ITEMS = [
     {
       id: 'ai-send-context',
       icon: 'codicon-mention',
-      tooltip: '送交目前上下文給 AI（檔案／選取區／終端機）',
+      tooltip: GEMINI_CONTEXT_TIP,
       preserveFocus: true,
-      onClick: () => {
+      onClick: (e) => {
+        const sendToCodex = isCodexAuxActive() ? !e.shiftKey : !!e.shiftKey;
+        if (sendToCodex) {
+          triggerBridge(BRIDGE_IDS.sendToCodex);
+          return;
+        }
         const active = document.activeElement;
         if (active instanceof HTMLElement && active.closest('.part.panel, .terminal')) {
           dispatchKeyOn(active, { key: 'l', code: 'KeyL', keyCode: 76, ctrlKey: true, altKey: true });
@@ -450,7 +559,10 @@
           dispatchKeyOn(target, { key: 'l', code: 'KeyL', keyCode: 76, ctrlKey: true });
         }
       }
-    },
+    }
+  ];
+
+  const BOTTOM_ITEMS = [
     {
       id: 'quick-open',
       icon: 'codicon-go-to-file',
@@ -468,42 +580,26 @@
       onClick: (_e, btn) => {
         sendShortcut({ key: 'P', code: 'KeyP', keyCode: 80, ctrlKey: true, shiftKey: true }, btn);
       }
-    }
-  ];
-
-  const BOTTOM_ITEMS = [
+    },
+    { divider: true },
     {
       id: 'ai-toggle',
       icon: 'codicon-layout-sidebar-left-off',
-      getIcon: () => 'codicon-layout-sidebar-left-off',
-      tooltip: '開關左側面板',
+      getIcon: (wb) => (wb && !wb.classList.contains('noauxiliarybar') ? 'codicon-layout-sidebar-left' : 'codicon-layout-sidebar-left-off'),
+      tooltip: '切換左側 AI 面板',
       isLayoutOn: (wb) => !!wb && !wb.classList.contains('noauxiliarybar'),
-      onClick: () => {
-        clickTitlebarAction('Toggle Agent');
+      onClick: (_e, btn) => {
+        toggleAuxiliaryBar(btn);
       }
     },
     {
-      id: 'terminal-toggle',
+      id: 'panel-toggle',
       icon: 'codicon-layout-panel-off',
-      getIcon: () => 'codicon-layout-panel-off',
-      tooltip: '開關下方終端機 (Ctrl+J)',
+      getIcon: (wb) => (wb && !wb.classList.contains('nopanel') ? 'codicon-layout-panel' : 'codicon-layout-panel-off'),
+      tooltip: '切換下方面板 (Ctrl+J)',
       isLayoutOn: (wb) => !!wb && !wb.classList.contains('nopanel'),
       onClick: (_e, btn) => {
-        if (!clickTitlebarAction('Toggle Panel')) {
-          sendShortcut({ key: 'j', code: 'KeyJ', keyCode: 74, ctrlKey: true }, btn);
-        }
-      }
-    },
-    {
-      id: 'right-sidebar-toggle',
-      icon: 'codicon-layout-sidebar-right-off',
-      getIcon: () => 'codicon-layout-sidebar-right-off',
-      tooltip: '開關右側檔案欄 (Ctrl+B)',
-      isLayoutOn: (wb) => !!wb && !wb.classList.contains('nosidebar'),
-      onClick: (_e, btn) => {
-        if (!clickTitlebarAction('Toggle Primary Side Bar')) {
-          sendShortcut({ key: 'b', code: 'KeyB', keyCode: 66, ctrlKey: true }, btn);
-        }
+        toggleBottomPanel(btn);
       }
     },
     { divider: true },
@@ -599,7 +695,8 @@
 
       const codicons = [...labelEl.classList].filter(c => c === 'codicon' || c.startsWith('codicon-'));
       const isUriIcon = labelEl.classList.contains('uri-icon');
-      const rawStyle = labelEl.getAttribute('style') || '';
+      if (isUriIcon && item.dataset.agyLabel !== cleanName) item.dataset.agyLabel = cleanName;
+      const maskImage = isUriIcon ? getComputedStyle(labelEl).maskImage : '';
       const badgeEl = item.querySelector('.badge');
       const badgeTextEl = item.querySelector('.badge .badge-content');
       const badgeVisible = badgeEl instanceof HTMLElement && badgeEl.style.display !== 'none' && badgeTextEl && (badgeTextEl.textContent || '').trim().length > 0;
@@ -611,12 +708,146 @@
         label,
         codicons,
         isUriIcon,
-        rawStyle,
+        maskImage,
         checked: item.classList.contains('checked'),
         badgeText
       });
     }
     return result;
+  }
+
+  function codexMask(tab) {
+    return tab?.maskImage && tab.maskImage !== 'none' ? tab.maskImage : CODEX_MASK;
+  }
+
+  function createNudgeLogo(mask) {
+    const logo = document.createElement('span');
+    logo.className = 'agy-nudge-logo';
+    logo.style.maskImage = mask;
+    logo.setAttribute('aria-hidden', 'true');
+    return logo;
+  }
+
+  function enhanceSelectionNudge(nudge) {
+    if (nudge.dataset.agyCodexNudge === '1') return;
+    const primary = nudge.querySelector('ul.primary');
+    if (!primary) return;
+    const more = primary.querySelector(':scope > li:has(> button .ellipsis)');
+    const chatText = [...primary.querySelectorAll(':scope > li > button > .text')]
+      .find(label => label.textContent.trim() === 'Chat');
+    if (chatText) {
+      const chat = chatText.parentElement;
+      const key = chat.querySelector('.keybinding')?.textContent.trim();
+      chat.title = '將選取段落加入 Gemini 對話' + (key ? ` (${key})` : '');
+      chat.setAttribute('aria-label', chat.title);
+      chat.classList.add('agy-nudge-ai-btn', 'agy-nudge-chat-btn');
+      chat.insertBefore(createNudgeLogo(AGENT_MASK), chatText);
+      chatText.textContent = '問 Gemini';
+    }
+    const dropdown = more?.querySelector('ul.dropdown');
+    const items = document.createDocumentFragment();
+    const separator = document.createElement('li');
+    separator.className = 'agy-nudge-sep';
+    separator.setAttribute('aria-hidden', 'true');
+    items.appendChild(separator);
+
+    const actions = [
+      { title: '將選取段落送至 Codex (Ctrl+Alt+L)', bridge: BRIDGE_IDS.sendToCodex },
+      { title: '開啟 Codex 側欄', key: 'Ctrl+Alt+X', bridge: BRIDGE_IDS.openCodex },
+      { title: '開啟 Codex 編輯器分頁', key: 'Ctrl+Alt+Shift+X', bridge: BRIDGE_IDS.openCodexPanel }
+    ];
+    for (const action of actions) {
+      const item = document.createElement('li');
+      if (action.key && !dropdown) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.title = action.title;
+      button.setAttribute('aria-label', action.title);
+      if (action.key) {
+        item.className = 'agy-nudge-navigation';
+        const label = document.createElement('span');
+        label.className = 'text';
+        label.textContent = action.title;
+        const shortcut = document.createElement('span');
+        shortcut.className = 'keybinding';
+        shortcut.textContent = action.key;
+        button.append(label, shortcut);
+      } else {
+        item.className = 'agy-nudge-item';
+        button.className = 'agy-nudge-ai-btn';
+        const tab = readNativeAuxTabs().find(tab => /codex/i.test(tab.label));
+        const label = document.createElement('span');
+        label.className = 'text';
+        label.textContent = '送 Codex';
+        button.append(createNudgeLogo(codexMask(tab)), label);
+      }
+      button.addEventListener('mousedown', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      });
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (triggerBridge(action.bridge)) nudge.style.display = 'none';
+      });
+      item.appendChild(button);
+      if (action.key) dropdown.appendChild(item);
+      else items.appendChild(item);
+    }
+    primary.insertBefore(items, more);
+    nudge.dataset.agyCodexNudge = '1';
+  }
+
+  function setupSelectionNudgeObserver(editorPart) {
+    const selector = 'div.antigravity-nudge';
+    const tracked = new Map();
+    function enhance(nudge) {
+      enhanceSelectionNudge(nudge);
+      if (!nudge.dataset.agyCodexNudge || tracked.has(nudge)) return;
+      const primary = nudge.querySelector('ul.primary');
+      const dropdown = primary.querySelector('ul.dropdown');
+      const editor = nudge.closest('.monaco-editor, .editor-group-container') || editorPart;
+      function fit() {
+        const rect = primary.getBoundingClientRect();
+        if (!rect.width) return;
+        const bounds = editor.getBoundingClientRect();
+        const left = rect.left - (parseFloat(primary.style.getPropertyValue('--agy-nudge-offset')) || 0);
+        const clamped = Math.max(bounds.left + 4, Math.min(left, bounds.right - 4 - rect.width));
+        primary.style.setProperty('--agy-nudge-offset', (clamped - left) + 'px');
+        if (dropdown) {
+          dropdown.style.maxWidth = Math.max(0, bounds.width - 8) + 'px';
+          dropdown.style.boxSizing = 'border-box';
+          const width = dropdown.getBoundingClientRect().width;
+          dropdown.style.right = Math.min(0, clamped + rect.width - width - bounds.left - 4) + 'px';
+        }
+      }
+      const resize = new ResizeObserver(fit);
+      resize.observe(editor);
+      resize.observe(primary);
+      if (dropdown) resize.observe(dropdown);
+      const position = new MutationObserver(fit);
+      position.observe(nudge, { attributes: true, attributeFilter: ['style'] });
+      tracked.set(nudge, () => { resize.disconnect(); position.disconnect(); });
+      fit();
+    }
+    const observer = new MutationObserver(records => {
+      for (const [nudge, disconnect] of tracked) {
+        if (!editorPart.contains(nudge)) {
+          disconnect();
+          tracked.delete(nudge);
+        }
+      }
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          const nudge = node.closest(selector);
+          if (nudge) enhance(nudge);
+          else node.querySelectorAll(selector).forEach(enhance);
+        }
+      }
+    });
+    observer.observe(editorPart, { childList: true, subtree: true });
+    editorPart.querySelectorAll(selector).forEach(enhance);
   }
 
   function mountRail() {
@@ -635,6 +866,10 @@
     const topStack = document.createElement('div');
     topStack.className = 'agy-rail-top-stack';
 
+    const topFixedGroup = document.createElement('div');
+    topFixedGroup.className = 'agy-rail-group';
+    appendItems(topFixedGroup, TOP_FIXED_ITEMS, registry);
+
     const panelGroup = document.createElement('div');
     panelGroup.className = 'agy-rail-group';
     const panelDivider = document.createElement('div');
@@ -644,6 +879,7 @@
     middleGroup.className = 'agy-rail-group';
     appendItems(middleGroup, MIDDLE_ITEMS, registry);
 
+    topStack.appendChild(topFixedGroup);
     topStack.appendChild(panelGroup);
     topStack.appendChild(panelDivider);
     topStack.appendChild(middleGroup);
@@ -660,12 +896,14 @@
     let dynamicEntries = [];
 
     function syncAuxPanelButtons(workbench) {
-      const tabs = readNativeAuxTabs();
+      const allTabs = readNativeAuxTabs();
+      const onlyAgent = allTabs.length === 1 && /agent/i.test(allTabs[0].label);
+      const tabs = onlyAgent ? [] : allTabs;
       const hasTabs = tabs.length > 0;
       panelGroup.style.display = hasTabs ? 'flex' : 'none';
-      panelDivider.style.display = hasTabs ? 'block' : 'none';
+      panelDivider.style.display = 'block';
 
-      const sig = tabs.map(t => `${t.label}|${t.codicons.join('.')}|${t.isUriIcon}`).join('||');
+      const sig = tabs.map(t => `${t.label}|${t.codicons.join('.')}|${t.isUriIcon}|${t.maskImage}`).join('||');
       if (sig !== lastPanelSig) {
         lastPanelSig = sig;
         panelGroup.textContent = '';
@@ -678,9 +916,13 @@
           btn.setAttribute('aria-label', tab.label);
 
           const icon = document.createElement('span');
-          if (tab.isUriIcon) {
+          const isAgent = /^Agent(?:\s*\(|$)/i.test(tab.label);
+          const isCodexTab = /codex/i.test(tab.label);
+          if (isAgent || isCodexTab || tab.isUriIcon) {
             icon.className = 'uri-icon';
-            if (tab.rawStyle) icon.setAttribute('style', tab.rawStyle);
+            const mask = isAgent ? AGENT_MASK : isCodexTab ? codexMask(tab) : tab.maskImage;
+            icon.style.webkitMaskImage = mask;
+            icon.style.maskImage = mask;
             icon.style.color = 'inherit';
           } else {
             icon.className = tab.codicons.length ? tab.codicons.join(' ') : 'codicon codicon-robot';
@@ -704,8 +946,13 @@
             const curWb = document.querySelector('.monaco-workbench');
             const isHidden = !!curWb && curWb.classList.contains('noauxiliarybar');
 
+            const isCodex = tab.isUriIcon && /codex/i.test(tab.label);
+            if (isCodex && (isHidden || !current?.checked)) {
+              if (triggerBridge(BRIDGE_IDS.openCodex)) return;
+            }
+
             if (isHidden) {
-              clickTitlebarAction('Toggle Agent');
+              toggleAuxiliaryBar(btn);
               setTimeout(() => {
                 const refreshed = readNativeAuxTabs()[idx] || readNativeAuxTabs().find(x => x.label === tab.label);
                 if (refreshed && !refreshed.nativeItem.classList.contains('checked')) {
@@ -716,7 +963,7 @@
             }
 
             if (current && current.nativeItem.classList.contains('checked')) {
-              clickTitlebarAction('Toggle Agent');
+              toggleAuxiliaryBar(btn);
             } else if (current) {
               current.nativeLabel.click();
             }
@@ -760,6 +1007,13 @@
       syncAuxPanelButtons(workbench);
 
       for (const entry of registry) {
+        if (entry.item.id === 'ai-send-context') {
+          const tip = isCodexAuxActive() ? CODEX_CONTEXT_TIP : GEMINI_CONTEXT_TIP;
+          if (entry.btn.getAttribute('aria-label') !== tip) {
+            entry.btn.setAttribute('aria-label', tip);
+            entry.btn.querySelector('.agy-rail-tooltip').textContent = tip;
+          }
+        }
         if (typeof entry.item.getIcon === 'function') {
           const nextIcon = entry.item.getIcon(workbench);
           entry.icon.className = `codicon ${nextIcon}`;
@@ -771,6 +1025,7 @@
           entry.btn.classList.toggle('is-layout-on', !!entry.item.isLayoutOn(workbench));
         }
       }
+      syncProjectConversationsButton();
     }
 
     function scheduleSync() {
@@ -850,11 +1105,11 @@
       const pc = window.__agyProjectConversations;
       if (!pc || typeof pc.getState !== 'function') return;
       const st = pc.getState();
-      const open = !!st.isOpen;
+      const open = !!st.isOpen && !!st.provider;
       entry.btn.classList.toggle('is-open', open);
       entry.btn.classList.toggle('is-active', open);
       if (entry.badge) {
-        const count = Number(st.runningCount) || 0;
+        const count = st.provider === 'gemini' ? Number(st.runningCount) || 0 : 0;
         if (count > 0) {
           entry.badge.textContent = String(count);
           entry.badge.classList.add('is-visible');
@@ -895,6 +1150,7 @@
 
     const editorPartEl = document.querySelector('.monaco-workbench .part.editor');
     if (editorPartEl) {
+      setupSelectionNudgeObserver(editorPartEl);
       editorPartEl.addEventListener('scroll', scheduleEditorTabsFade, true);
       const edObs = new MutationObserver(scheduleEditorTabsFade);
       edObs.observe(editorPartEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
@@ -911,16 +1167,17 @@
       wvSyncRaf = 0;
       if (!wbEl) return;
 
+      const auxPartEl = document.querySelector('.monaco-workbench .part.auxiliarybar');
+      const auxPartRect = auxPartEl && !wbEl.classList.contains('noauxiliarybar') ? auxPartEl.getBoundingClientRect() : null;
       const auxComp = document.querySelector('.monaco-workbench .part.auxiliarybar > .content > .composite');
       const compRect = auxComp && !wbEl.classList.contains('noauxiliarybar') ? auxComp.getBoundingClientRect() : null;
       const edContainers = Array.from(
         document.querySelectorAll('.monaco-workbench .part.editor .editor-group-container > .editor-container')
       ).map((el) => ({ el, rect: el.getBoundingClientRect() })).filter((x) => x.rect.width > 20 && x.rect.height > 20);
 
-      for (const child of wbEl.children) {
+      for (const iframe of wbEl.querySelectorAll('div > iframe.webview')) {
+        const child = iframe.parentElement;
         if (!(child instanceof HTMLElement) || child.tagName !== 'DIV') continue;
-        const iframe = child.querySelector(':scope > iframe.webview');
-        if (!iframe) continue;
 
         if (!observedOverlays.has(child)) {
           observedOverlays.add(child);
@@ -936,7 +1193,13 @@
         const cx = oRect.left + oRect.width / 2;
         const cy = oRect.top + oRect.height / 2;
 
-        if (compRect && compRect.width > 20 && cx >= compRect.left && cx <= compRect.right && cy >= compRect.top && cy <= compRect.bottom) {
+        const inAuxArea =
+          compRect &&
+          compRect.width > 20 &&
+          ((cx >= compRect.left && cx <= compRect.right && cy >= compRect.top && cy <= compRect.bottom) ||
+            (auxPartRect && cx >= auxPartRect.left && cx <= auxPartRect.right && cy >= compRect.top && cy <= compRect.bottom));
+
+        if (inAuxArea) {
           if (child.getAttribute('data-agy-wv') !== 'aux') {
             child.setAttribute('data-agy-wv', 'aux');
           }
@@ -990,6 +1253,14 @@
     if (wbEl) {
       const wvChildObs = new MutationObserver(scheduleWebviewSync);
       wvChildObs.observe(wbEl, { childList: true });
+      for (const part of wbEl.querySelectorAll('.part.auxiliarybar, .part.editor')) {
+        const nestedObs = new MutationObserver(records => {
+          if (records.some(record => Array.from(record.addedNodes).some(node =>
+            node.nodeType === 1 && (node.matches('iframe.webview') || node.querySelector('iframe.webview'))
+          ))) scheduleWebviewSync();
+        });
+        nestedObs.observe(part, { childList: true, subtree: true });
+      }
       const wvClassObs = new MutationObserver(scheduleWebviewSync);
       wvClassObs.observe(wbEl, { attributes: true, attributeFilter: ['class'] });
     }
@@ -997,6 +1268,7 @@
       const wvEdResObs = new ResizeObserver(scheduleWebviewSync);
       wvEdResObs.observe(editorPartEl);
     }
+    window.addEventListener('agy-pc-dock-change', scheduleWebviewSync);
     window.addEventListener('resize', scheduleWebviewSync);
     scheduleWebviewSync();
   }

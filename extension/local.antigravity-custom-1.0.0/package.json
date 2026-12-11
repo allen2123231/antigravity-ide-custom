@@ -24,7 +24,13 @@
     "onCommand:mdPreviewToolbar.openFocusSplit",
     "onCommand:mdPreviewToolbar.returnToAi",
     "onCommand:mdPreviewToolbar.commentForSelection",
-    "onCommand:mdPreviewToolbar.toggleInlineDiff"
+    "onCommand:mdPreviewToolbar.toggleInlineDiff",
+    "onCommand:agyCodexHandoff.initPlanFile",
+    "onCommand:agyCodexHandoff.sendPlanToCodex",
+    "onCommand:agyCodexHandoff.sendContextToCodex",
+    "onCommand:agyCodexHandoff.openCodexSidebar",
+    "onCommand:agyCodexHandoff.openCodexSidePanel",
+    "onCommand:agyCodexHandoff.focusAgentSidebar"
   ],
   "contributes": {
     "themes": [
@@ -129,6 +135,34 @@
         "title": "在右側編輯器開啟唯讀對照頁"
       },
       {
+        "command": "agyProjectConversations.openLatestGeminiReader",
+        "title": "在右側編輯器開啟最新 Gemini 唯讀對照頁"
+      },
+      {
+        "command": "agyLayout.focusLeftGemini",
+        "title": "左側面板切換至 Gemini"
+      },
+      {
+        "command": "agyLayout.focusLeftCodex",
+        "title": "左側面板切換至 Codex"
+      },
+      {
+        "command": "agyLayout.collapseLeft",
+        "title": "收合左側面板（右側全屏）"
+      },
+      {
+        "command": "agyLayout.focusRightCode",
+        "title": "右側面板切回程式碼分頁"
+      },
+      {
+        "command": "agyLayout.focusRightCodex",
+        "title": "右側面板切換至 Codex 分頁"
+      },
+      {
+        "command": "agyLayout.focusRightGeminiReader",
+        "title": "右側面板切換至 Gemini 唯讀對照頁"
+      },
+      {
         "command": "agyProjectConversations.toggleArchiveItem",
         "title": "封存／解除封存對話"
       },
@@ -159,6 +193,32 @@
       {
         "command": "agyAccountSwitcher.openChromeProfilePicker",
         "title": "Antigravity: 開啟指定 Chrome 設定檔"
+      },
+      {
+        "command": "agyCodexHandoff.initPlanFile",
+        "title": "建立／開啟 Codex 計畫檔 (.codex/PLAN.md)",
+        "icon": "$(file-code)"
+      },
+      {
+        "command": "agyCodexHandoff.sendPlanToCodex",
+        "title": "交棒給 Codex 執行（附掛計畫檔）",
+        "icon": "$(play-circle)"
+      },
+      {
+        "command": "agyCodexHandoff.sendContextToCodex",
+        "title": "送交目前檔案／選取段落給 Codex"
+      },
+      {
+        "command": "agyCodexHandoff.openCodexSidebar",
+        "title": "切換至 Codex 側欄"
+      },
+      {
+        "command": "agyCodexHandoff.openCodexSidePanel",
+        "title": "在編輯器開啟 Codex 並排分頁"
+      },
+      {
+        "command": "agyCodexHandoff.focusAgentSidebar",
+        "title": "切換至 Gemini Agent 側欄"
       }
     ],
     "keybindings": [
@@ -169,6 +229,29 @@
       {
         "command": "agyAccountSwitcher.open",
         "key": "ctrl+alt+a"
+      },
+      {
+        "key": "ctrl+alt+enter",
+        "command": "agyCodexHandoff.sendPlanToCodex"
+      },
+      {
+        "key": "ctrl+alt+x",
+        "command": "agyCodexHandoff.openCodexSidebar",
+        "when": "!chatgpt.sidebarSecondaryView.visible && !chatgpt.sidebarView.visible"
+      },
+      {
+        "command": "agyCodexHandoff.focusAgentSidebar",
+        "key": "ctrl+alt+x",
+        "when": "chatgpt.sidebarSecondaryView.visible || chatgpt.sidebarView.visible"
+      },
+      {
+        "key": "ctrl+alt+shift+x",
+        "command": "agyCodexHandoff.openCodexSidePanel"
+      },
+      {
+        "key": "ctrl+alt+l",
+        "command": "agyCodexHandoff.sendContextToCodex",
+        "when": "editorTextFocus"
       }
     ],
     "menus": {

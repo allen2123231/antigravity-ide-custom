@@ -3,10 +3,26 @@
 **最後更新**：2026-12-11
 
 ## 當前焦點
-1. **修復帳號切換器方案 1 套件衝突並整併至 `local.antigravity-custom@1.0.0`**（2026-12-11）：
+-1. **左側常駐專案對話側欄、雙欄頂部對齊與直欄精簡重構（1:1 對齊右側 Explorer 層級）**（2026-12-11）：
+   - **外殼層級（Shell Surface）＋ `6px` 留白 ＋ Agent 完整 `12px` 左圓角**：左側寬度 `≥ 620px` 並排展開時，專案對話側欄直接融入 `--agy-shell`（`#393D49`）無邊框外殼層（預設 `248px`，右緣可調 `200–340px`），與右側 Agent 卡片之間保留對稱 `6px` 間距與完整 `12px 0 0 12px` 左圓角，徹底實現「雙側外殼側欄夾持中間圓角工作卡片」對稱層級；拉窄至 `< 620px` 時自動退化為常駐覆蓋模式。
+   - **Explorer 同款折疊區段＋緊湊單行樹狀列**：移除厚重常駐搜尋框、篩選膠囊、模式切換器與底部 Footer；改為「頂部 `專案對話`（`🔍` 按需搜尋／`+`／`↻`）＋主折疊群組（專案名）＋`24px` 單行薄毛玻璃樹狀列（無左側粗線，Hover 原位浮現快捷圖示）＋底部貼齊折疊區（`▸ 其他專案 / 近期對話`、`▸ 已封存對話`）」。
+   - **頂部列零跳變＋雙欄對齊**：單一對話時亦永遠顯示 `#agy-pc-left-tabs`（消除重複 `[Agent]` 膠囊），尾端 `＋` 鈕改為直接開新 AI 對話；並排展開時 `#agy-pc-dock-header` 對齊右側 `Explorer` 標題列，`#agy-pc-left-tabs` 自動對齊於 Agent 對話窗左緣內縮 `10px`。
+   - **左側直欄（`48px` Rail）職責分層與去重**：上層以「專案對話清單」作為常駐主開關（僅剩單一 `Agent` 面板時隱藏重複 `Agent` 鈕，若有其他原生面板移回左側仍會自動顯示）；中層僅保留 `@ 送交目前上下文給 AI`；下層由上而下分為三組：**全域快捷（`Ctrl+P`、`Ctrl+Shift+P`）｜版面雙開關（左 AI 面板、下方面板 `Ctrl+J`）｜帳號與設定**。
+0. **左側直欄下層版面控制減法重構（方案 A）與容器級收合修復**（2026-12-11）：
+   - **消除同軌冗餘與跨區遙控**：移除左側直欄下層與上層分頁圖示／右側 Activity Bar 職責重疊且「垂直排列映射水平左右」的 `ai-toggle` 與 `right-sidebar-toggle`，僅保留全視窗唯一缺少常駐直欄的 `panel-toggle`（文案對齊容器層級為 `切換下方面板 (Ctrl+J)`），並依開啟／收合狀態自動切換實心 `codicon-layout-panel` 與空心 `codicon-layout-panel-off` 圖示。
+   - **新增 `modules/layout-bridge.js` 原生容器橋接**：透過隱藏 `StatusBarItem`（`bridgeToggleAux`／`bridgeTogglePanel`）直接呼叫 `workbench.action.toggleAuxiliaryBar` 與 `workbench.action.togglePanel`（附 `Ctrl+Alt+B`／`Ctrl+J` 即時備援），修復左直欄上層在 `Source Control`／`Extensions` 點擊作用中圖示收合時誤觸 `Toggle Agent` 而跳回 Agent 的問題。
+1. **左側頂部分頁列 UI/UX 全面升級（解決多分頁擁擠壓扁問題）**（2026-12-11）：
+   - **全幅獨佔頂部列**：開啟 `>= 2` 個對話分頁時，透過 `opacity: 0; visibility: hidden; pointer-events: none` 隱藏重複的系統頁籤（保留 DOM 供左側直欄同步與點擊切換），釋放約 `145px` 寬度給對話分頁。
+   - **維持可讀寬度＋Hover 覆蓋 `×` 鈕**：分頁改採 `flex: 0 0 auto`（一般 `84..152px`、作用中 `108..210px`）不再硬壓扁；非作用中分頁的 `×` 鈕改為絕對定位 Hover 覆蓋右緣，平時不佔文字寬度，切換分頁時自動平滑捲入可視區。
+   - **尾端已開分頁下拉管理選單（`#agy-pc-tabs-menu`）**：尾端新增分頁計數＋下拉鈕（溢位時自動亮起冰藍提示），點擊可總覽所有已開分頁、快速切換、單獨關閉或一鍵「關閉其他」，且選單內每一列皆支援直接拖曳至對話窗產生 `@對話` 引用晶片。
+2. **專案對話清單重構為貼邊滑出式半常駐 Drawer、根除無限閃爍並統一 IDE 視覺風格**（2026-12-11）：
+   - **貼邊滑出覆蓋式結構與半常駐邏輯**：改以 `#agy-pc-viewport` 動態貼合左側 Agent 卡片幾何（`x = 48px`、上下滿版對齊卡片高度、左圓角 `12px 0 0 12px`、右側直邊抽屜縫線＋向右側影），由左欄邊緣水平滑出（`translate3d(-102% → 0)`），並僅在左側 Agent 卡片內顯示局部暗化遮罩（右緣預留 `4px` 不擋中間磁吸分割線，`z-index: 2480` 不擋左欄 Tooltip 與 `Ctrl+P` 指令面板）；移除全域外部點擊即關的懸浮選單行為，點擊右側編輯器／終端機／檔案欄時保持常駐，點選對話切換、點左側遮罩、按收合鈕 `‹`／`Ctrl+Alt+C`／`Esc` 或切換左側面板視圖時才平滑滑回收合。
+   - **徹底根除閃爍迴圈**：定位出 Windows 下 `node:sqlite` 唯讀開啟 WAL 資料庫仍會寫入 `conversation_summaries.db-shm`，觸發 `fs.watch` 每 `0.5s` 自我喚醒並全量銷毀重建清單 DOM。現已於 [project-conversations.js](../extension/local.antigravity-custom-1.0.0/modules/project-conversations.js) 嚴格限定僅監聽 `.db`／`.db-wal` 與 `.pbtxt`、加入 SHA-1 快照雜湊去重與快取共用，並解析 `annotations/*.pbtxt` 的 `last_user_view_time` 自動標示目前開啟中的對話；前端 [project-conversations-drawer.js](../extension/local.antigravity-custom-1.0.0/scripts/project-conversations-drawer.js) 與 [reader-panel.js](../extension/local.antigravity-custom-1.0.0/modules/reader-panel.js) 全面改為 Keyed DOM 原地增量更新（DevTools 實測背景高頻刷新下 DOM 異動數降為 `0`）。
+   - **UI/UX 與 Antigravity IDE 全面統一**：全面改採 IDE 共用 `--agy-glass-*` 薄毛玻璃膠囊選中態、右側 Explorer 同款無邊框懸浮對話列（作用中附左側 `2.5px` 冰藍指示條，同時為左側內建 `Conversations` TreeView 補齊同款薄毛玻璃列樣式），並將所有純文字／Unicode 符號統一替換為原生 VS Code `Codicon` 向量圖示。
+2. **修復帳號切換器方案 1 套件衝突並整併至 `local.antigravity-custom@1.0.0`**（2026-12-11）：
    - 清除前次跨對話殘留的獨立 `local.account-switcher-1.0.0` 套件（避免與 `local.antigravity-custom` 重複註冊 `agyAccountSwitcher.*` 指令導致 `command already exists` 啟動拋錯失效）。
    - 將 `chrome-window-helper.ps1`（強化多螢幕工作區定位備援）與並排認證視窗／自動關閉回焦邏輯完整合入 `local.antigravity-custom-1.0.0/modules/account-switcher.js`，並統一 `scripts/account-switcher.js` 的所有橋接 ID 為 `local.antigravity-custom.*`，同步回 Repo。
-2. 已完成 **GitHub 公開專案打包與去識別化**（`allen2123231/antigravity-ide-custom`）：將專屬整合套件 `local.antigravity-custom@1.0.0`、範本化全域設定（`__USERPROFILE__`）、一鍵安裝腳本（`scripts/install.ps1`）、本機同步備份腳本（`scripts/sync-from-local.ps1`）與 `README.md` 納入 Git 版本控制並推送至 GitHub。
+3. 已完成 **GitHub 公開專案打包與去識別化**（`allen2123231/antigravity-ide-custom`）：將專屬整合套件 `local.antigravity-custom@1.0.0`、範本化全域設定（`__USERPROFILE__`）、一鍵安裝腳本（`scripts/install.ps1`）、本機同步備份腳本（`scripts/sync-from-local.ps1`）與 `README.md` 納入 Git 版本控制並推送至 GitHub。
 
 ## 近期剛完成的變動（2026-12-10）
 1. **GitHub 專案打包與跨機部署腳本（`antigravity-ide-custom`）**：
@@ -42,3 +58,48 @@
    - **打通 `x = 24px / 48px` 左側縱軸（`settings.json`）**：將 `.window-appicon` 與 `#status.host` 寬度統一為 `48px` 居中，與左側工作流直欄完全同軸。
    - **對話分頁列與抽屜體驗升級（`project-conversations-drawer.js`）**：分頁捲動區改 `flex: 0 1 auto`（`max-width: 210px`）讓 `＋` 鍵緊跟分頁、新增抽屜背景遮罩 `#agy-pc-backdrop`（拖曳穿透自動隱藏）、移除過寬 hint 行精簡頂部高度、過濾 `preview === title` 重複摘要，並將深／淺色次要文字與 Statusbar／Explorer 對比度全面拉升至 WCAG AA 以上。
 1. **重載套用最新樣式與腳本**：請於 Antigravity IDE 按 `Ctrl+Shift+P` 執行 **`Custom UI Style: Reload`**，套用後可再進行 DevTools 截圖驗收。
+
+## 2026-12-11　Gemini 與 Codex 計畫交棒
+
+已部署 codex-handoff.js。編輯 Markdown 時，Ctrl+Alt+Enter 會儲存並附掛計畫，將開工提示詞複製到剪貼簿。請在 Codex 輸入框按 Ctrl+V、Enter 送出。Ctrl+Alt+X 開啟側欄，Ctrl+Alt+Shift+X 開啟編輯器分頁。Shift+點擊直欄 @ 附掛選取段落或檔案。重載後待確認雙主題膠囊、抽屜切換與兩種 Webview 的圓角。
+
+## 2026-12-11　編輯器反白浮動條
+
+已部署方案 2。選取文字後，Chat 與「…」之間依序顯示「送 Codex」、「側欄」、「分頁」。分頁使用新增的 bridgeOpenCodexPanel。待重載實測選取段落傳送、抽屜收合與深淺主題的 Codex 膠囊選中亮度。
+反白浮動條已改用三顆 24px Codicon，名稱與快捷鍵放在滑鼠提示。靠近編輯器右緣時自動左移。Edge 測試頁已驗證，待 IDE 重載確認。
+
+## 2026-12-11　雙 AI 操作 Phase 1
+已部署「問 Gemini／送 Codex」雙官方 Logo 浮動條，開啟側欄／分頁位於更多選單。左直欄 Agent 與 Codex 使用對應 Logo；@ 跟隨目前面板，Shift 反向送交。Ctrl+Alt+X 雙向切換，計畫交棒保留 Ctrl+Alt+Enter 與指令面板入口。已更新 Codex 膠囊、深淺 Webview 色彩與捲動條，待 IDE 重載實測。
+
+## 2026-12-11　Phase 2 雙 AI 專案對話
+已部署 Ctrl+Alt+L 編輯器快捷鍵。常駐對話側欄、頂部對話分頁與唯讀對照會跟隨 Agent／Codex；切換面板時保留抽屜開關及各自的分頁。Codex SQLite 與 JSONL 已實測唯讀解析。待重載後驗證實際跳轉、開新對話與分割窗版面。
+
+## 2026-12-11　Phase 2 實測精修
+已部署 Codex 頂部原生控制鈕留位、即時草稿分頁及首次切入時的上次對話還原。對話列保留釘選、右側唯讀對照與複製 ID。待 IDE 重載驗證首則訊息落庫後的實際跳轉與對照頁。
+
+## 2026-12-11　Codex 輸入框底部留白
+
+已更新專案範本與本機全域 `settings.json`，讓 Codex 側欄在單一面板展開時填滿卡片內高。以相同 CSS 規則在目前 IDE 視窗實測，Codex 輸入框底部留白從 49.3 CSS px 降為 16.7 CSS px，Gemini 為 16 CSS px。下次重載時由 `Custom UI Style: Reload` 正式載入全域設定。
+
+## 2026-12-11　通知與專案對話抽屜的疊放順序
+
+已將抽屜視口掛到 `.monaco-workbench`，使通知與抽屜在同一疊放環境。用目前視窗的通知容器重現重疊，實測「其他專案／近期對話」重疊處改由實心通知遮住，並確認列的位置與文字色一致。已同步部署腳本，持久套用待視窗重載。
+
+## 2026-12-11　Codex 訊息氣泡與輸入框
+
+依 Gemini 實測樣式調整 Codex 自己送出的訊息與輸入框。已更新專案範本和全域 `settings.json`，在目前 IDE 視窗驗證兩處細框、圓角與 14px 文字，並以 Everforest Light 色票模擬淺色。180px 訊息欄實測氣泡寬度上限 144px，維持靠右。重載後由全域設定套用。
+
+## Codex 寬版對話與訊息導覽
+
+依 Gemini 的寬版畫面調整 Codex 對話區的外框、左側導覽、正文和輸入框。已用目前 IDE 驗證 1410 CSS px 寬版的左右留白 80／24 px、輸入框底距約 24 px，並點擊第一個原生導覽圓點驗證捲動。574 px 側欄的正文與輸入框同樣對齊，250 px 極窄欄會收起導覽。已同步全域設定與專案範本。
+
+## Codex 展開與還原圖示
+
+已將 Codex 頂部按鈕改成外向四角的展開圖示和內向四角的還原圖示。已同步全域設定與專案範本，在目前 IDE 點擊驗證兩個狀態及實際側欄寬度切換。
+
+## 2026-12-11　中縫分割把手與左右雙槽矩陣選單（方案 B）
+
+已於 [center-snap.js](../extension/local.antigravity-custom-1.0.0/scripts/center-snap.js)、[layout-bridge.js](../extension/local.antigravity-custom-1.0.0/modules/layout-bridge.js)、[project-conversations.js](../extension/local.antigravity-custom-1.0.0/modules/project-conversations.js) 與 [package.json](../extension/local.antigravity-custom-1.0.0/package.json) 實作方案 B 並同步至本機全域目錄（待執行 `Custom UI Style: Reload` 與 `Developer: Reload Window` 後實機體驗）：
+- **三態中縫把手＋防誤觸**：靜止時僅 `3px × 28px` 微光膠囊；靠近展開為 `9px × 44px` 薄毛玻璃握把；停留 `220ms`（Hover Intent）或單擊展開左右雙槽矩陣選單，壓住拖曳則直接轉發主中縫 Sash 維持 `33 / 50 / 67%` 磁吸調寬。
+- **左右雙槽矩陣＋比例快切**：支援頂部「雙腦 G│C」與「右側全屏 / 還原雙欄」、左欄（Gemini / Codex / 收合左欄）、右欄（程式碼無損切回 / Codex 複用或新開 / Gemini 唯讀對照 / 收合右欄），以及 `33% / 50% / 67%` 寬度快切。
+- **全屏閉環貼邊小耳朵**：進入右側（或左側）全屏時，把手自動貼齊左直欄右緣（或左卡片右緣），單擊一鍵還原全屏前配置，停留 `220ms` 開啟完整選單。

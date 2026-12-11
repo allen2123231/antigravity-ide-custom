@@ -13,7 +13,7 @@
 | 專案對話抽屜腳本 | `...\local.antigravity-custom-1.0.0\scripts\project-conversations-drawer.js` | 透過 Custom UI Style 注入方案 A 薄毛玻璃浮動抽屜、左側虛擬對話分頁列與 Loopback Bridge 客戶端 |
 | Google 帳號切換器腳本 | `...\local.antigravity-custom-1.0.0\scripts\account-switcher.js` | 透過 Custom UI Style 注入 Nord 薄毛玻璃浮動切換卡片、名冊管理、Chrome 多設定檔匯入與並排認證視窗聯動 |
 | 磁吸分割線腳本 | `...\local.antigravity-custom-1.0.0\scripts\center-snap.js` | 透過 Custom UI Style 注入拖曳吸附比例與視覺輔助線 |
-| 功能模組（Markdown／對話／帳號） | `...\local.antigravity-custom-1.0.0\modules\` | `md-preview-toolbar.js`、`project-conversations.js`、`conversations-store.js`、`reader-panel.js`、`account-switcher.js`、`chrome-window-helper.ps1`（提供右側並排迷你 Chrome 視窗追蹤與認證完成自動 `WM_CLOSE` 回焦 IDE） |
+| 功能模組（版面／Markdown／對話／帳號） | `...\local.antigravity-custom-1.0.0\modules\` | `layout-bridge.js`、`md-preview-toolbar.js`、`project-conversations.js`、`conversations-store.js`、`reader-panel.js`、`account-switcher.js`、`chrome-window-helper.ps1`（提供右側並排迷你 Chrome 視窗追蹤與認證完成自動 `WM_CLOSE` 回焦 IDE） |
 | 擴充套件註冊表 | `%USERPROFILE%\.antigravity-ide\extensions\extensions.json` | 註冊本機自製整合套件 `local.antigravity-custom` |
 | 安裝與同步腳本 | `scripts/install.ps1`、`scripts/sync-from-local.ps1` | Windows 一鍵部署／備份與從本機環境同步回 Repo（自動去識別化） |
 
@@ -27,10 +27,14 @@
   - `.header-or-footer`：高 `30px`（`y = 35..65`），`padding: 0 108px 0 58px`（左側膠囊與右側 `[M↓ SKILL.md]` 對稱內縮 `10px`，右側預留 `108px` 給浮動工具按鈕）。
   - `.content`：強制鎖定 `height: calc(100% - 36px)`（`926px`）。
   - `.composite`：`margin: 2px 0 0 48px; width: calc(100% - 47px); height: 100%`（延伸 `1px` 貼合編輯器左緣，配合 `--agy-seam-border` 柔和左／中卡片中縫）→ 實際卡片區間 **`y = 67..993`**。
+- **Codex 側欄輸入框底部留白**：`PartLayout` 為顯示標題的 Codex 側欄分配較短的分割面板高度，即使標題已移至頂部列。全域樣式讓 `codexSecondaryViewContainer` 內唯一且已展開的合併標題面板使用分割容器的 `height: 100% !important`，Webview 隨錨點尺寸更新。Codex 內部原生輸入區下距為 `16px`，另有約 `0.7px` 卡片邊框，與 Gemini 實測的 `16px` 相差不到 `1px`。
+- **Codex 自己的訊息與輸入框**：Webview 樣式限定 `data-codex-window-type="extension"`。使用者氣泡以 `12px` 圓角、`8px` 內距、`80%` 寬度上限排版。輸入框以 `16px` 圓角與內縮輪廓線繪製細框，維持原生底距。兩者共用由 IDE 前景和編輯器背景混合的底色與框線。
+- **Codex 對話導覽與全寬排版**：目前版本的原生導覽需至少四則可導覽訊息，且正文容器左側有至少 `48px` 空間。Webview 為導覽保留最多 `56px`，一般導覽標記改成 `6px` 圓點。正文及輸入區解除 `960px` 寬度上限，共用左右對齊線。寬版增加 `8px` 外框邊距，極窄側欄收回左側保留區。
+- **Codex 展開與還原圖示**：工作區 CSS 在 `codexSecondaryViewContainer` 掛載時替換頂部按鈕的 `::before` 圖形。原生按鈕依 `aria-checked` 切換，備援按鈕沿用 `codicon-auxiliarybar-restore` 狀態。兩者沿用原有按鈕與動作。
 - **右側 Editor 卡片（開檔與空編輯器完全齊平）**：
   - 開檔時：`.editor-container`（`y = 65..997`）搭配 `clip-path: inset(2px 6px 4px 0px round 0px 12px 12px 0px)` → **`y = 67..993`**。
   - 空編輯器時：`.editor-group-container.empty`（`y = 35..997`）透過 `::before` 搭配 `inset: 32px 6px 4px 0px` → **`y = 67..993`**（開終端機時下方改為 `0px` 與 `.part.panel` 無縫融合）。
-- **通知 Toast**：`.notifications-toasts` 設為 `left: 48px !important; z-index: 2700 !important`，避開左側 `42px` 直欄。
+- **通知 Toast**：`.notifications-toasts` 左距 `48px`，通知卡使用實心 `--agy-card`。專案對話抽屜視口 `#agy-pc-viewport` 掛在 `.monaco-workbench`，讓通知的 `z-index: 3200` 與抽屜的 `2480` 在同一疊放環境比較。若抽屜掛在 `body`，它會位於原生工作區的疊放環境上方，蓋住通知。
 
 ---
 
@@ -57,17 +61,45 @@
 7. **禁止誤殺桌面版 Antigravity 主程式**
    - 清理卡住的 IDE 背景程序時，務必限定 `ProcessName -eq 'Antigravity IDE'` 且 `Path -like '*Antigravity IDE*'`，不可波及 `Antigravity.exe`。
 8. **DOM 腳本與自製擴充套件橋接（StatusBarItem Bridge）**
-   - `scripts/account-switcher.js` 屬於瀏覽器渲染層腳本，不能直接呼叫 `vscode.commands.executeCommand`；透過 `local.antigravity-custom` 建立隱藏 `StatusBarItem`（以 CSS `[id^="local.antigravity-custom.bridge"]` 隱藏視覺占位）作為安全橋接，由擴充套件呼叫官方 `antigravity.signOut`、`antigravity.signIn` 與 `antigravity.statusMenu`。
+   - `scripts/account-switcher.js` 與 `scripts/left-workflow-rail.js` 屬於瀏覽器渲染層腳本，不能直接呼叫 `vscode.commands.executeCommand`；透過 `local.antigravity-custom` 建立隱藏 `StatusBarItem`（以 CSS `[id^="local.antigravity-custom.bridge"]` 隱藏視覺占位）作為安全橋接，由擴充套件呼叫官方 `antigravity.signOut`、`antigravity.signIn`、`antigravity.statusMenu` 及版面容器指令 `workbench.action.toggleAuxiliaryBar`／`workbench.action.togglePanel`（避免誤用 `Toggle Agent` 導致非 Agent 視圖收合時跳回 Agent）。
    - 注意 DOM 查詢時**不可**使用 `document.querySelector('#local.antigravity-custom...')`（`.` 會被解析為 class selector），必須使用 `document.getElementById('local.antigravity-custom.bridgeSwitch')`。
    - `vscode.window.createStatusBarItem(id, ...)` 會自動前綴 `${publisher}.${name}.`（即 `local.antigravity-custom.`），因此不可再手動傳入該前綴；且 `text` 不可為空字串，否則 VS Code 會將內層 `<a>` 設為 `display: none`。
 9. **VS Code Workbench 強制啟用 Trusted Types**
    - 注入腳本嚴禁使用 `.innerHTML`、`outerHTML`、`insertAdjacentHTML` 或 `document.write`，否則會被 `TrustedHTML` 策略直接阻擋拋錯；所有 DOM 元素與 Codicon 必須使用 `document.createElement` 與 `textContent` 建立。
 10. **專案對話方案 A 多視窗 Bridge 與頂部同排分頁列**
     - 每個 IDE 視窗的 `modules/project-conversations.js` 啟動獨立 `127.0.0.1:0` HTTP 伺服器與 24-byte 隨機 `token`（`workbench.html` CSP 原生允許 `connect-src http://127.0.0.1:*`），並透過隱藏 `StatusBarItem`（`local.antigravity-custom.bridgeMeta`）的 `aria-label`（`agy-pc-bridge:<port>:<token>:<rev>:<toggleSeq>:<promotedSeq>`）即時喚醒同視窗的 `scripts/project-conversations-drawer.js`，避免多視窗狀態互相覆蓋。
-    - 當左側虛擬分頁數 `>= 2` 且處於 `Agent` 頁時，`#agy-pc-left-tabs` 定位於上方 `.part.auxiliarybar > .header-or-footer`（`y = 35..65`）與 `Agent` 膠囊同一排（三段式：固定分隔線 + 可水平捲動且帶漸層淡出的 `.agy-pc-ltab-scroll` + 固定尾端 `.agy-pc-ltab-tail` 放置 `＋` 與琥珀色 `⚠ N 執行中` 防呆提示），並自動將同排未選中的系統分頁收斂為純圖示及柔化 `Agent` 外框。
+    - 當處於 `Agent` 頁且有開啟中對話（`>= 1`）時，`#agy-pc-left-tabs` 永遠顯示於上方 `.part.auxiliarybar > .header-or-footer`（`y = 35..65`，消除重複 `[Agent]` 膠囊；對 `.composite-bar-container` 採 `opacity: 0; visibility: hidden; pointer-events: none` 隱藏視覺但不設 `display: none`，保留 DOM 供 `readNativeAuxTabs()` 同步與點擊切換）；採用 `flex: 0 0 auto` 可讀寬度橫向捲動（`22px` 漸層淡出＋切換分頁自動 `scrollIntoView`）、非作用中分頁 Hover 覆蓋 `×` 鈕，以及尾端「已開分頁計數下拉選單 `#agy-pc-tabs-menu`（支援總覽快切、關閉其他與直接拖曳引用）」＋`＋`（直接開新 AI 對話）＋琥珀色 `⚠ N 執行中` 防呆提示。並排展開對話側欄時，左半邊顯示 `#agy-pc-dock-header`（`left: 48px, width: dockW`），`#agy-pc-left-tabs` 自動對齊至 `headerRect.left + 48 + dockW + 6 + 10`（具備 `12px` 左圓角之 Agent 對話卡片正上方）。
     - **Token 化雙色主題架構**：`settings.json` 的 `custom-ui-style.stylesheet` 於 `.monaco-workbench`（Nord 深色）與 `.monaco-workbench.vs`（Everforest Light 淺色）切換 `--agy-shell`、`--agy-card`、`--agy-seam-border` 等 CSS 變數；注入腳本亦同步匹配 `body.vscode-light` 與 `body:has(.monaco-workbench.vs)`。
     - **Webview Overlay 圓角細框同步與滑桿安全區**：VS Code 將 Markdown 預覽等 Webview 掛載於 `.monaco-workbench` 頂層獨立覆蓋層，透過 `left-workflow-rail.js` 的 `syncWebviewOverlayFrames()` 即時同步對應卡片的 `clip-path`、`inset` 與 `::after` 細框；`.monaco-sash::before` 與 `.scrollbar.vertical` 亦透過 `top/bottom` 內縮與 `clip-path` 避開 `12px` 圓角。
     - **原生對話拖曳引用（免按 Shift）**：左側對話 Tab（`.agy-pc-ltab`）與抽屜卡片（`.agy-pc-card`）於 `dragstart` 透過 `application/context-scope-item-cider` 寫入 `ContextScopeItem`（`{ conversation: { id, title, source: '', lastModifiedTime } }`），並以 `e.stopPropagation()` 與 `body.agy-pc-dragging-conv` 強制保持 `iframe.webview` 的 `pointer-events: auto` 避開 VS Code `WebviewWindowDragMonitor` 攔截；抽屜卡片於 `setTimeout(..., 0)` 加上 `.is-drag-pass` 讓抽屜透明穿透露出底下對話窗。
 11. **Markdown 原地預覽改用 Custom Editor 同分頁切換**
     - **成因**：內建 `markdown.showPreview`、`markdown.showSource` 與預覽區 `doubleClickToSwitchToEditor` 皆會開啟新的 WebviewPanel 或文字編輯器分頁，導致編輯器分頁列多出 `Preview xxx.md` 或重複分頁。
     - **解法**：`local.md-preview-toolbar` 改用 `reopenActiveEditorWith` 搭配 `vscode.markdown.preview.editor`（內建 `CustomTextEditorProvider`，可保留未存檔內容與捲動位置）與 `default` 在同一分頁內原地切換；並於 `settings.json` 關閉 `markdown.preview.doubleClickToSwitchToEditor` 及隱藏原生 `Show Source` 按鈕。
+12. **SQLite WAL `-shm` 唯讀查詢自我觸發 `fs.watch` 無限閃爍迴圈與 Keyed DOM 增量渲染**
+    - **成因**：在 Windows 上對 WAL 模式的 `conversation_summaries.db` 執行唯讀查詢（`new DatabaseSync(dbPath, { readOnly: true })`）仍會更新共享記憶體索引檔 `conversation_summaries.db-shm` 並觸發 `fs.watch` `change` 事件；若監聽條件寫成 `filename.startsWith('conversation_summaries.db')`，會導致「讀取 DB → 觸發 `-shm` 事件 → 遞增 `rev` → 前端重抓 `/state` 再讀 DB」每 `500ms` 無限循環，加上前端 `textContent = ''` 全量重建造成清單持續閃爍、Hover 消失與點擊漏接。
+    - **解法**：後端 `fs.watch(ANTIGRAVITY_DIR)` 嚴格限定僅處理 `conversation_summaries.db` 與 `conversation_summaries.db-wal`（忽略 `-shm`／`-journal` 及註解目錄 `.tmp-*` 暫存檔），並以 SHA-1 快照雜湊去重與記憶體快取供 `/state` 與 `TreeView` 共用；前端 `project-conversations-drawer.js` 與 `reader-panel.js` 全面改為依 `data-conv-id`／`data-tab-id` 原地差量更新（`postMessage` 局部刷新與拖曳期間渲染鎖定），確保背景對話執行中亦零閃爍。
+13. **Explorer 外殼層級常駐側欄與並排 Webview 幾何連動（`#agy-pc-viewport` + `agy-pc-docked`）**
+    - **智慧雙模與外殼層級**：以 `.part.auxiliarybar` 寬度（`>= 620px`）決定是否啟用停靠推擠並排（`agy-pc-docked`）。並排時計算 `effectiveDockW = clamp(dockWidth, 200, min(340, auxWidth - 48 - 320 - 6))` 並寫入 `--agy-pc-dock-width` 與 `--agy-pc-aux-width`；側欄本身直接融入 `--agy-shell`（無邊框、無卡片底色、起點 `y = 65` 齊平右側 `Explorer`），並於側欄與 Agent 卡片之間保留對稱 `6px` 留白，使 `.part.auxiliarybar > .content > .composite` 與 `div[data-agy-wv="aux"]` 維持完整 `12px 0 0 12px`（`11px 0 0 11px`）左圓角。右側 `.agy-pc-dock-resizer` 拖曳期間暫停 Webview `pointer-events`。當左側寬度 `< 620px` 時自動退化為常駐覆蓋模式；切去其他面板時僅暫時隱藏視覺而不重設 `uiState.isOpen`，切回 `Agent` 即自動恢復常駐展開。
+
+## Codex 指令與介面整合
+
+modules/codex-handoff.js 註冊 agyCodexHandoff 指令。計畫檔優先採用目前 Markdown，其次取第一個工作區的 .codex/PLAN.md。Ctrl+Alt+Enter 附掛計畫與準備剪貼簿提示詞，Ctrl+Alt+X 開啟 Codex 側欄，Ctrl+Alt+Shift+X 開啟編輯器分頁。Shift+點擊 @ 經 bridgeSendToCodex 傳送目前選取段落或檔案。直欄切換至 Codex 前收起對話抽屜，透過 bridgeOpenCodex 聚焦側欄；展開專案對話前先選取 Agent。原生 URI 圖示保留固定遮罩尺寸，膠囊短名稱繪於父元素，避免被 SVG 遮罩裁掉。Webview 依所在卡片套用 aux 或 editor 裁切與編輯器細框。
+
+### 編輯器反白浮動條（方案 2）
+
+left-workflow-rail.js 掃描編輯器內現有的 div.antigravity-nudge，並透過 MutationObserver 處理後續新增的浮動條。ul.primary 以原生按鈕結構插入「送 Codex」、「側欄」、「分頁」，並在浮動條保留 data-agy-codex-nudge 標記避免重複。mousedown 取消預設行為並停止冒泡，以保留編輯器焦點與反白段落；click 觸發橋接後收起浮動條。「分頁」使用 bridgeOpenCodexPanel（優先序 -9985），呼叫 openCodexSidePanel。「側欄」先收合專案對話抽屜。頂部膠囊的 .action-item.checked 套用 --agy-fg-active，讓父元素的短名稱與圖示同步使用選中態顏色。
+反白浮動條三顆按鈕各寬 24px，以 send、layout-sidebar-left、split-horizontal 顯示圖示，title 與 aria-label 提供操作名稱。以編輯器可視邊界和主列實際寬度計算水平位移，編輯器尺寸或原生浮動條位置變更時重算，兩側預留 4px。
+
+### 雙 AI 操作 Phase 1
+浮動條保留原生 Chat 節點與事件，從原 .keybinding 讀取實際快捷鍵並放入提示；兩顆主動作採 14px currentColor 遮罩與中文文字，直欄採 19px。Agent 內嵌 jetski 拱門，Codex 優先沿用原生分頁遮罩，缺少時使用內嵌 blossom。@ 點擊與提示均依側欄可見狀態及選中頁決定目的地，Shift 反向。Ctrl+Alt+X 依 Codex 檢視可見狀態選擇開啟 Codex 或聚焦 Agent；聚焦 Agent 依序嘗試三個相容指令。計畫交棒保留快捷鍵與命令。URI 膠囊短名稱明確使用 inline-block；Webview 的 editor 與 sideBar 背景跟隨 Nord／Everforest Light，通用捲動條使用低優先序並排除 jetski-frame。
+
+### 雙 AI 專案對話 Phase 2
+codex-conversations-store.js 以唯讀連線查詢 state_5.sqlite，在 finally 關閉連線，缺少 node:sqlite 時以 Python SQLite 唯讀備援。依正規化工作區路徑比對，支援 Windows 兩種擴充路徑前綴與 file URI。逐字稿只擷取 JSONL 的使用者與助手文字及工具名稱。雙快照合併計算 SHA-1，Codex 監看僅接收主檔與 -wal，400ms 去彈跳。橋接保留 Gemini 頂層契約，Codex 資料置於 codex 欄位，對話透過 IDE URI 跳轉，閱讀器用 provider:id 識別。兩套分頁各用自己的工作區儲存鍵；抽屜共用原有停靠與寬度記憶。Codex 列提供唯讀對照與複製 ID。Ctrl+Alt+L 只在 editorTextFocus 生效。
+
+### Phase 2 實測精修
+頂部分頁列依可見的原生側欄標題寬度預留右側空間，標題尺寸改變時重算。Codex 三個 ＋ 共用新對話流程。草稿留在視窗記憶體，以開啟時的已知 ID 辨認後續新增的專案對話，落庫後在同一分頁位置更新標題及 ID。工作區分開儲存有效分頁和最後作用中 ID。首次切到 Codex 時等待 250ms 後還原有效對話，使用者先開新對話或切頁會取消等待。
+
+### 中縫分割把手與左右雙槽矩陣（方案 B）
+- **狀態橋接（`modules/layout-bridge.js`）**：透過隱藏 `StatusBarItem` `bridgeLayoutState`（`-9983`）將右側 `activeTabGroup.activeTab` 分類（`code` / `codex` / `gemini-read`）及是否存在已開分頁（`agy-layout-state:<activeRight>:<hasCodex>:<hasReader>`）即時同步至 `aria-label`；並註冊 6 條 `agyLayout.focusLeftGemini` / `focusLeftCodex` / `collapseLeft` / `focusRightCode` / `focusRightCodex` / `focusRightGeminiReader` 指令（對應 `bridgeSplit*` 隱藏項目）。切回 `程式碼` 時優先還原 `lastCodeTabRef` 而不關閉 Codex 或對照分頁；切往 `Codex` 或 `Gemini 讀` 時優先複用既有分頁。
+- **最新 Gemini 對照頁（`modules/project-conversations.js`）**：註冊 `agyProjectConversations.openLatestGeminiReader`，優先開啟與目前 `activeId` 不同的最新未封存 Gemini 對話唯讀對照頁。
+- **三態中縫把手與比例合成拖曳（`scripts/center-snap.js`）**：於 `.monaco-workbench` 掛載 `#agy-split-handle`（`z-index: 2470`）與 `#agy-split-popover`（`z-index: 2550`），採 `220ms` Hover Intent 防誤觸；拖曳把手時轉發 `mousedown` 至主中縫 `.monaco-sash.vertical`；`applyMainSplitRatio(ratio)` 透過 `suppressSnapDuringSyntheticDrag` 合成 Sash 拖曳精準切換 `33% / 50% / 67%`；右側或左側全屏時自動轉為貼邊小耳朵並支援單擊還原 `prevLayout`。

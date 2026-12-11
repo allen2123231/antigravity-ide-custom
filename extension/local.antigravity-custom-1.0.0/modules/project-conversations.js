@@ -10,6 +10,7 @@ const {
   loadConversations,
   setConversationArchived
 } = require('./conversations-store');
+const { CODEX_DIR, loadCodexConversations } = require('./codex-conversations-store');
 const { createReaderManager } = require('./reader-panel');
 
 function formatRelativeTime(ms) {
@@ -62,10 +63,11 @@ class ActionNode {
 }
 
 class ProjectConversationsProvider {
-  constructor() {
+  constructor(getSnapshot) {
     this._onDidChangeTreeData = new vscode.EventEmitter();
     this.onDidChangeTreeData = this._onDidChangeTreeData.event;
     this.includeArchived = false;
+    this._getSnapshot = typeof getSnapshot === 'function' ? getSnapshot : null;
   }
 
   refresh() {
@@ -157,10 +159,24 @@ class ProjectConversationsProvider {
 
     const folders = vscode.workspace.workspaceFolders || [];
     const workspaceFsPaths = folders.map((f) => f.uri.fsPath);
-    const { projectConversations, otherConversations } = loadConversations(
-      workspaceFsPaths,
-      { includeArchived: this.includeArchived }
-    );
+    let projectConversations = [];
+    let otherConversations = [];
+
+    const snap = this._getSnapshot ? this._getSnapshot() : null;
+    if (snap) {
+      projectConversations = this.includeArchived
+        ? snap.projectConversations
+        : snap.projectConversations.filter((c) => !c.archived);
+      otherConversations = this.includeArchived
+        ? snap.otherConversations
+        : snap.otherConversations.filter((c) => !c.archived);
+    } else {
+      const loaded = loadConversations(workspaceFsPaths, {
+        includeArchived: this.includeArchived
+      });
+      projectConversations = loaded.projectConversations;
+      otherConversations = loaded.otherConversations;
+    }
 
     const nodes = [];
 
@@ -234,23 +250,111 @@ function readJsonBody(req) {
   });
 }
 
-function activate(context) {
-  const provider = new ProjectConversationsProvider();
-
-  const treeView = vscode.window.createTreeView('agyProjectConversations.list', {
-    treeDataProvider: provider,
-    showCollapseAll: true
+function computeSnapshotSignature(snap) {
+  const mapConv = (c) => [
+    c.id,
+    c.displayTitle,
+    c.fullTitle,
+    c.preview,
+    c.stepCount,
+    c.updatedAtMs,
+    c.projectId,
+    c.projectName,
+    c.isRunning ? 1 : 0,
+    c.pinned ? 1 : 0,
+    c.archived ? 1 : 0
+  ];
+  const payload = JSON.stringify({
+    wk: snap.workspaceKey,
+    wn: snap.workspaceName,
+    aid: snap.activeId,
+    pc: snap.projectConversations.map(mapConv),
+    oc: snap.otherConversations.map(mapConv),
+    codex: snap.codex
   });
-  context.subscriptions.push(treeView);
+  return crypto.createHash('sha1').update(payload).digest('hex');
+}
 
-  // 每視窗獨立 Loopback Bridge 狀態
+function activate(context) {
+  // 每視窗獨立 Loopback Bridge 狀態與快取快照（避免重複開啟 SQLite 觸發 WAL -shm 事件迴圈）
   const bridgeToken = crypto.randomBytes(24).toString('hex');
   let bridgePort = 0;
   let rev = 1;
   let toggleSeq = 0;
   let promotedSeq = 0;
   let promotedId = '';
-  let activeId = '';
+  let manualOpenSeq = 0;
+  let manualActiveId = '';
+  let manualActiveSetAtMs = 0;
+  let codexManualActiveId = '';
+  let codexManualOpenSeq = 0;
+  let codexPromotedSeq = 0;
+  let codexPromotedId = '';
+  let cachedSnapshot = null;
+  let lastDataSig = '';
+  let treeDirty = false;
+
+  function refreshDataSnapshot() {
+    const workspaceFsPaths = getWorkspacePaths();
+    const data = loadConversations(workspaceFsPaths, {
+      includeArchived: true,
+      otherLimit: 20
+    });
+    if (
+      manualActiveId &&
+      data.recentViewedId &&
+      data.recentViewedId !== manualActiveId &&
+      data.recentViewedAtMs > manualActiveSetAtMs + 1000
+    ) {
+      manualActiveId = data.recentViewedId;
+      manualActiveSetAtMs = data.recentViewedAtMs;
+    }
+    const activeId = manualActiveId || data.recentViewedId || '';
+    const workspaceName = data.matchedProjectNames[0] || data.workspaceNames[0] || '';
+
+    let codexData;
+    try {
+      codexData = loadCodexConversations(workspaceFsPaths);
+    } catch (error) {
+      console.warn('[project-conversations] Codex 快照讀取失敗', error.message);
+      if (cachedSnapshot?.workspaceKey === data.workspaceKey) codexData = cachedSnapshot.codex;
+    }
+    const codex = {
+      activeId: codexManualActiveId || codexData?.recentViewedId || codexData?.activeId || '',
+      manualOpenSeq: codexManualOpenSeq,
+      promotedSeq: codexPromotedSeq,
+      promotedId: codexPromotedId,
+      workspaceKey: data.workspaceKey,
+      workspaceName,
+      projectConversations: codexData?.projectConversations || [],
+      otherConversations: codexData?.otherConversations || []
+    };
+    const nextSnap = {
+      codex,
+      activeId,
+      workspaceKey: data.workspaceKey,
+      workspaceName,
+      matchedProjectNames: data.matchedProjectNames,
+      projectConversations: data.projectConversations,
+      otherConversations: data.otherConversations
+    };
+    const nextSig = computeSnapshotSignature(nextSnap);
+    const changed = nextSig !== lastDataSig;
+    lastDataSig = nextSig;
+    cachedSnapshot = nextSnap;
+    return { changed, snapshot: nextSnap };
+  }
+
+  const provider = new ProjectConversationsProvider(() => {
+    if (!cachedSnapshot) refreshDataSnapshot();
+    return cachedSnapshot;
+  });
+
+  const treeView = vscode.window.createTreeView('agyProjectConversations.list', {
+    treeDataProvider: provider,
+    showCollapseAll: true
+  });
+  context.subscriptions.push(treeView);
 
   const bridgeMeta = vscode.window.createStatusBarItem(
     'bridgeMeta',
@@ -268,31 +372,40 @@ function activate(context) {
     };
   }
 
-  function buildBridgeState() {
-    const workspaceFsPaths = getWorkspacePaths();
-    const data = loadConversations(workspaceFsPaths, {
-      includeArchived: true,
-      otherLimit: 20
-    });
-    const workspaceName = data.matchedProjectNames[0] || data.workspaceNames[0] || '';
+  function buildBridgeState({ fresh = false } = {}) {
+    if (fresh || !cachedSnapshot) {
+      refreshDataSnapshot();
+    }
     return {
       rev,
       toggleSeq,
       promotedSeq,
       promotedId,
-      activeId,
-      workspaceKey: data.workspaceKey,
-      workspaceName,
-      matchedProjectNames: data.matchedProjectNames,
-      projectConversations: data.projectConversations,
-      otherConversations: data.otherConversations
+      manualOpenSeq,
+      activeId: cachedSnapshot.activeId,
+      workspaceKey: cachedSnapshot.workspaceKey,
+      workspaceName: cachedSnapshot.workspaceName,
+      matchedProjectNames: cachedSnapshot.matchedProjectNames,
+      projectConversations: cachedSnapshot.projectConversations,
+      otherConversations: cachedSnapshot.otherConversations,
+      codex: cachedSnapshot.codex
     };
   }
 
-  function findConversationMeta(conversationId) {
-    const data = loadConversations(getWorkspacePaths(), {
+  function findConversationMeta(conversationId, source = 'gemini') {
+    if (!cachedSnapshot) {
+      refreshDataSnapshot();
+    }
+    const snapshot = source === 'codex' ? cachedSnapshot.codex : cachedSnapshot;
+    const fromCache =
+      snapshot.projectConversations.find((c) => c.id === conversationId) ||
+      snapshot.otherConversations.find((c) => c.id === conversationId);
+    if (fromCache) return fromCache;
+
+    const load = source === 'codex' ? loadCodexConversations : loadConversations;
+    const data = load(getWorkspacePaths(), {
       includeArchived: true,
-      otherLimit: 50
+      otherLimit: source === 'codex' ? Infinity : 50
     });
     return (
       data.projectConversations.find((c) => c.id === conversationId) ||
@@ -303,7 +416,13 @@ function activate(context) {
 
   async function openLeftConversation(conversationId) {
     if (!conversationId) return;
-    activeId = conversationId;
+    manualActiveId = conversationId;
+    manualActiveSetAtMs = Date.now();
+    manualOpenSeq += 1;
+    if (cachedSnapshot) {
+      cachedSnapshot.activeId = conversationId;
+      lastDataSig = computeSnapshotSignature(cachedSnapshot);
+    }
     await vscode.commands.executeCommand('antigravity.openConversation', conversationId);
     try {
       await vscode.commands.executeCommand('antigravity.panel.focus');
@@ -314,16 +433,50 @@ function activate(context) {
     syncBridgeLabel();
   }
 
-  function notifyAllViews() {
+  async function openLeftCodexConversation(threadId, promote = false) {
+    if (typeof threadId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(threadId)) {
+      throw new Error('無效的 Codex 對話 ID。');
+    }
+    await vscode.commands.executeCommand('chatgpt.openSidebar');
+    const uri = vscode.Uri.parse(`${vscode.env.uriScheme}://openai.chatgpt/local/${encodeURIComponent(threadId)}`);
+    if (!(await vscode.env.openExternal(uri))) throw new Error('無法開啟 Codex 對話。');
+    codexManualActiveId = threadId;
+    codexManualOpenSeq += 1;
+    if (promote) {
+      codexPromotedId = threadId;
+      codexPromotedSeq += 1;
+    }
+    if (cachedSnapshot) {
+      Object.assign(cachedSnapshot.codex, {
+        activeId: threadId, manualOpenSeq: codexManualOpenSeq,
+        promotedId: codexPromotedId, promotedSeq: codexPromotedSeq
+      });
+      lastDataSig = computeSnapshotSignature(cachedSnapshot);
+    }
     rev += 1;
     syncBridgeLabel();
-    provider.refresh();
-    readerManager.refreshAll();
+  }
+
+  function notifyAllViews({ force = false } = {}) {
+    const { changed } = refreshDataSnapshot();
+    if (!force && !changed) {
+      return;
+    }
+    rev += 1;
+    syncBridgeLabel();
+    if (treeView.visible) {
+      treeDirty = false;
+      provider.refresh();
+    } else {
+      treeDirty = true;
+    }
+    readerManager.refreshAll({ force });
   }
 
   const readerManager = createReaderManager({
     getConversationMeta: findConversationMeta,
-    onPromoteToLeft: async (conversationId) => {
+    onPromoteToLeft: async (conversationId, source) => {
+      if (source === 'codex') return openLeftCodexConversation(conversationId, true);
       await openLeftConversation(conversationId);
       promotedId = conversationId;
       promotedSeq += 1;
@@ -372,20 +525,34 @@ function activate(context) {
         const body = await readJsonBody(req);
         const type = body && body.type;
         const id = body && body.id;
+        const source = body?.provider === 'codex' ? 'codex' : 'gemini';
 
+        if (type === 'archive' && source === 'codex') {
+          res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: 'Codex 對話請於 Codex 內管理封存' }));
+          return;
+        }
         if (type === 'open' && id) {
-          await openLeftConversation(id);
+          if (source === 'codex') await openLeftCodexConversation(id);
+          else await openLeftConversation(id);
         } else if (type === 'openReader' && id) {
-          readerManager.open(id);
+          readerManager.open(id, source);
         } else if (type === 'archive' && id) {
           setConversationArchived(id, Boolean(body.archived));
-          notifyAllViews();
+          notifyAllViews({ force: true });
         } else if (type === 'newConversation') {
-          await vscode.commands.executeCommand('antigravity.startNewConversation');
+          if (source === 'codex') {
+            await vscode.commands.executeCommand('chatgpt.openSidebar');
+            await vscode.commands.executeCommand('chatgpt.newChat');
+            codexManualActiveId = '';
+            notifyAllViews({ force: true });
+          } else {
+            await vscode.commands.executeCommand('antigravity.startNewConversation');
+          }
+        } else if (type === 'copyId' && source === 'codex' && typeof id === 'string') {
+          await vscode.env.clipboard.writeText(id);
         } else if (type === 'refresh') {
-          rev += 1;
-          syncBridgeLabel();
-          provider.refresh();
+          notifyAllViews({ force: true });
         } else {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ ok: false, error: 'Unknown action' }));
@@ -408,6 +575,7 @@ function activate(context) {
   server.listen(0, '127.0.0.1', () => {
     const addr = server.address();
     bridgePort = addr && typeof addr === 'object' ? addr.port : 0;
+    refreshDataSnapshot();
     syncBridgeLabel();
   });
 
@@ -446,13 +614,39 @@ function activate(context) {
   );
 
   context.subscriptions.push(
+    vscode.commands.registerCommand('agyProjectConversations.openLatestGeminiReader', () => {
+      if (!cachedSnapshot) refreshDataSnapshot();
+      const snap = cachedSnapshot;
+      if (!snap) {
+        vscode.window.setStatusBarMessage('目前尚無可對照的 Gemini 對話紀錄', 2500);
+        return;
+      }
+      const pool = [
+        ...(Array.isArray(snap.projectConversations) ? snap.projectConversations.filter((c) => !c.archived) : []),
+        ...(Array.isArray(snap.otherConversations) ? snap.otherConversations.filter((c) => !c.archived) : [])
+      ];
+      if (pool.length === 0) {
+        vscode.window.setStatusBarMessage('目前尚無可對照的 Gemini 對話紀錄', 2500);
+        return;
+      }
+      const activeId = snap.activeId || '';
+      const target = pool.find((c) => c.id && c.id !== activeId) || pool[0];
+      if (!target || !target.id) {
+        vscode.window.setStatusBarMessage('目前尚無可對照的 Gemini 對話紀錄', 2500);
+        return;
+      }
+      readerManager.open(target.id, 'gemini');
+    })
+  );
+
+  context.subscriptions.push(
     vscode.commands.registerCommand('agyProjectConversations.toggleArchiveItem', (node) => {
       const conv = node && node.conv;
       if (!conv || !conv.id) return;
       try {
         const nextArchived = !conv.archived;
         setConversationArchived(conv.id, nextArchived);
-        notifyAllViews();
+        notifyAllViews({ force: true });
         vscode.window.setStatusBarMessage(
           nextArchived ? `已封存：${conv.displayTitle}` : `已解除封存：${conv.displayTitle}`,
           2500
@@ -498,7 +692,7 @@ function activate(context) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('agyProjectConversations.refresh', () => {
-      notifyAllViews();
+      notifyAllViews({ force: true });
     })
   );
 
@@ -523,7 +717,8 @@ function activate(context) {
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
-      notifyAllViews();
+      codexManualActiveId = '';
+      notifyAllViews({ force: true });
     })
   );
 
@@ -532,8 +727,8 @@ function activate(context) {
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      notifyAllViews();
-    }, 500);
+      notifyAllViews({ force: false });
+    }, 400);
   };
   context.subscriptions.push({
     dispose: () => {
@@ -541,10 +736,14 @@ function activate(context) {
     }
   });
 
+  // 關鍵避坑：SQLite WAL 唯讀查詢亦會修改 conversation_summaries.db-shm，
+  // 必須嚴格限定只監聽主檔 .db 與 .db-wal，徹底阻斷「讀取 -> -shm 異動 -> 重新讀取」的無限閃爍迴圈
   try {
     if (fs.existsSync(ANTIGRAVITY_DIR)) {
       const dbWatcher = fs.watch(ANTIGRAVITY_DIR, (_eventType, filename) => {
-        if (!filename || String(filename).startsWith('conversation_summaries.db')) {
+        if (!filename) return;
+        const lower = String(filename).toLowerCase();
+        if (lower === 'conversation_summaries.db' || lower === 'conversation_summaries.db-wal') {
           scheduleRefresh();
         }
       });
@@ -556,8 +755,12 @@ function activate(context) {
 
   try {
     if (fs.existsSync(ANNOTATIONS_DIR)) {
-      const annWatcher = fs.watch(ANNOTATIONS_DIR, () => {
-        scheduleRefresh();
+      const annWatcher = fs.watch(ANNOTATIONS_DIR, (_eventType, filename) => {
+        if (!filename) return;
+        const lower = String(filename).toLowerCase();
+        if (lower.endsWith('.pbtxt')) {
+          scheduleRefresh();
+        }
       });
       context.subscriptions.push(annWatcher);
     }
@@ -565,11 +768,28 @@ function activate(context) {
     // 忽略監視器建立失敗
   }
 
+  try {
+    if (fs.existsSync(CODEX_DIR)) {
+      const watcher = fs.watch(CODEX_DIR, (_eventType, filename) => {
+        if (filename === 'state_5.sqlite' || filename === 'state_5.sqlite-wal') scheduleRefresh();
+      });
+      watcher.on('error', (error) => console.warn('[project-conversations] Codex 監看停止', error.message));
+      context.subscriptions.push({ dispose: () => watcher.close() });
+    }
+  } catch (error) {
+    console.warn('[project-conversations] 無法監看 Codex 資料庫', error.message);
+  }
+
   let pollTimer = null;
   const updatePolling = (visible) => {
     if (visible && !pollTimer) {
-      provider.refresh();
-      pollTimer = setInterval(() => provider.refresh(), 15000);
+      if (treeDirty) {
+        treeDirty = false;
+        provider.refresh();
+      }
+      pollTimer = setInterval(() => {
+        if (treeView.visible) provider.refresh();
+      }, 60000);
     } else if (!visible && pollTimer) {
       clearInterval(pollTimer);
       pollTimer = null;
