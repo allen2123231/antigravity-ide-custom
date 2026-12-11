@@ -11,9 +11,9 @@
 | 內嵌主題檔案 | `...\local.antigravity-custom-1.0.0\themes\` | 內嵌 `nord-color-theme.json`、`everforest-light.json`、`everforest-dark.json` |
 | 左側工作流直欄腳本 | `...\local.antigravity-custom-1.0.0\scripts\left-workflow-rail.js` | 透過 Custom UI Style 注入三層直欄、同步左側面板按鈕、專案對話／帳號頭像鈕與 `data-agy-label` 短名稱 |
 | 專案對話抽屜腳本 | `...\local.antigravity-custom-1.0.0\scripts\project-conversations-drawer.js` | 透過 Custom UI Style 注入方案 A 薄毛玻璃浮動抽屜、左側虛擬對話分頁列與 Loopback Bridge 客戶端 |
-| Google 帳號切換器腳本 | `...\local.antigravity-custom-1.0.0\scripts\account-switcher.js` | 透過 Custom UI Style 注入 Nord 薄毛玻璃浮動切換卡片、名冊管理與多視窗狀態同步 |
+| Google 帳號切換器腳本 | `...\local.antigravity-custom-1.0.0\scripts\account-switcher.js` | 透過 Custom UI Style 注入 Nord 薄毛玻璃浮動切換卡片、名冊管理、Chrome 多設定檔匯入與並排認證視窗聯動 |
 | 磁吸分割線腳本 | `...\local.antigravity-custom-1.0.0\scripts\center-snap.js` | 透過 Custom UI Style 注入拖曳吸附比例與視覺輔助線 |
-| 功能模組（Markdown／對話／帳號） | `...\local.antigravity-custom-1.0.0\modules\` | `md-preview-toolbar.js`、`project-conversations.js`、`conversations-store.js`、`reader-panel.js`、`account-switcher.js` |
+| 功能模組（Markdown／對話／帳號） | `...\local.antigravity-custom-1.0.0\modules\` | `md-preview-toolbar.js`、`project-conversations.js`、`conversations-store.js`、`reader-panel.js`、`account-switcher.js`、`chrome-window-helper.ps1`（提供右側並排迷你 Chrome 視窗追蹤與認證完成自動 `WM_CLOSE` 回焦 IDE） |
 | 擴充套件註冊表 | `%USERPROFILE%\.antigravity-ide\extensions\extensions.json` | 註冊本機自製整合套件 `local.antigravity-custom` |
 | 安裝與同步腳本 | `scripts/install.ps1`、`scripts/sync-from-local.ps1` | Windows 一鍵部署／備份與從本機環境同步回 Repo（自動去識別化） |
 

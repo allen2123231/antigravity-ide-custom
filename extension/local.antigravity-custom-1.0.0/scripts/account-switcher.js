@@ -27,7 +27,9 @@
     signOut: 'local.antigravity-custom.bridgeSignOut',
     statusMenu: 'local.antigravity-custom.bridgeStatusMenu',
     openTrigger: 'local.antigravity-custom.bridgeOpenTrigger',
-    profilesData: 'local.antigravity-custom.bridgeProfilesData'
+    profilesData: 'local.antigravity-custom.bridgeProfilesData',
+    finishAuth: 'local.antigravity-custom.bridgeFinishAuth',
+    cancelAuth: 'local.antigravity-custom.bridgeCancelAuth'
   };
 
   function injectStyle() {
@@ -862,7 +864,7 @@
   }
 
   function loadStore() {
-    const fallback = { accounts: [], autoCopyEmail: true, autoOpenChrome: true };
+    const fallback = { accounts: [], autoCopyEmail: true, autoOpenChrome: true, autoCloseAuthChrome: true };
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (!raw) return fallback;
@@ -871,7 +873,8 @@
       return {
         accounts: parsed.accounts.filter((a) => a && typeof a.email === 'string' && a.email.trim()),
         autoCopyEmail: parsed.autoCopyEmail !== false,
-        autoOpenChrome: parsed.autoOpenChrome !== false
+        autoOpenChrome: parsed.autoOpenChrome !== false,
+        autoCloseAuthChrome: parsed.autoCloseAuthChrome !== false
       };
     } catch (_) {
       return fallback;
@@ -883,7 +886,8 @@
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
         accounts: store.accounts,
         autoCopyEmail: store.autoCopyEmail !== false,
-        autoOpenChrome: store.autoOpenChrome !== false
+        autoOpenChrome: store.autoOpenChrome !== false,
+        autoCloseAuthChrome: store.autoCloseAuthChrome !== false
       }));
     } catch (_) {
       // 忽略 storage 寫入例外
@@ -969,7 +973,9 @@
     text.textContent = pendingSwitch.status === 'done'
       ? `✓ 已切換至 ${pendingSwitch.targetName}`
       : pendingSwitch.chromeProfile
-        ? `切換至 ${pendingSwitch.targetName} · 已開啟 Chrome「${pendingSwitch.chromeProfile.name}」，請點上方「Continue with Google」`
+        ? (pendingSwitch.dockedAuth
+          ? `右側已開 Chrome「${pendingSwitch.chromeProfile.name}」· 請點上方「Continue with Google」（登入後自動關閉）`
+          : `切換至 ${pendingSwitch.targetName} · 已開啟 Chrome「${pendingSwitch.chromeProfile.name}」，請點上方「Continue with Google」`)
         : `切換至 ${pendingSwitch.targetName} · 請點上方「Continue with Google」（信箱已複製）`;
 
     pillEl.appendChild(dot);
@@ -982,7 +988,11 @@
         chromeBtn.className = 'agy-as-pill-mini';
         chromeBtn.textContent = '開 Chrome';
         chromeBtn.addEventListener('click', () => {
-          openChromeProfile(pendingSwitch.chromeProfile);
+          if (pendingSwitch.dockedAuth) {
+            openAuthChromeProfile(pendingSwitch.chromeProfile);
+          } else {
+            openChromeProfile(pendingSwitch.chromeProfile);
+          }
         });
         pillEl.appendChild(chromeBtn);
       }
@@ -1004,6 +1014,7 @@
     closeBtn.setAttribute('aria-label', '關閉切換提示');
     closeBtn.addEventListener('click', () => {
       pendingSwitch = null;
+      triggerBridge(BRIDGE_IDS.cancelAuth);
       renderSwitchPill();
       emitStateChange();
     });
@@ -1047,6 +1058,14 @@
   function openChromeProfile(profile) {
     if (!profile || typeof profile.idx !== 'number') return false;
     return triggerBridge(`local.antigravity-custom.bridgeChrome_${profile.idx}`);
+  }
+
+  function openAuthChromeProfile(profile) {
+    if (!profile || typeof profile.idx !== 'number') return false;
+    if (triggerBridge(`local.antigravity-custom.bridgeChromeAuth_${profile.idx}`)) {
+      return true;
+    }
+    return openChromeProfile(profile);
   }
 
   function getUnimportedChromeProfiles() {
@@ -1170,12 +1189,18 @@
       const liveLower = liveEmail.toLowerCase();
       if (liveLower === targetLower || (prevLower && liveLower !== prevLower)) {
         switchChanged = true;
+        const shouldFinishDocked = !!(pendingSwitch.dockedAuth);
         pendingSwitch = {
           ...pendingSwitch,
           status: 'done',
           targetEmail: liveEmail,
           targetName: (findAccountByEmail(liveEmail) || {}).name || liveEmail
         };
+        if (shouldFinishDocked) {
+          setTimeout(() => {
+            triggerBridge(BRIDGE_IDS.finishAuth);
+          }, 350);
+        }
         showToast(`已切換至 ${pendingSwitch.targetName} (${liveEmail})`);
         renderSwitchPill();
         if (pendingClearTimer) clearTimeout(pendingClearTimer);
@@ -1220,9 +1245,12 @@
     }
 
     const matchedChrome = resolveChromeProfile(acc);
+    const useDockedAuth = !!(store.autoOpenChrome !== false && store.autoCloseAuthChrome !== false && matchedChrome);
     let chromeOpened = false;
     if (store.autoOpenChrome !== false && matchedChrome) {
-      chromeOpened = openChromeProfile(matchedChrome);
+      chromeOpened = useDockedAuth
+        ? openAuthChromeProfile(matchedChrome)
+        : openChromeProfile(matchedChrome);
     }
 
     pendingSwitch = {
@@ -1230,6 +1258,7 @@
       targetName: acc.name || acc.email,
       previousEmail: liveEmail,
       chromeProfile: matchedChrome,
+      dockedAuth: useDockedAuth,
       startedAt: Date.now(),
       status: 'switching'
     };
@@ -1245,7 +1274,9 @@
       closePopover();
       renderSwitchPill();
       if (chromeOpened && matchedChrome) {
-        showToast(`已開啟 Chrome「${matchedChrome.name}」並複製信箱，請點左側「Continue with Google」`);
+        showToast(useDockedAuth
+          ? `右側已開啟 Chrome「${matchedChrome.name}」，請點左側「Continue with Google」`
+          : `已開啟 Chrome「${matchedChrome.name}」並複製信箱，請點左側「Continue with Google」`);
       } else if (copied) {
         showToast(`已複製 ${acc.email}，請點擊左側「Continue with Google」完成登入`);
       } else {
@@ -1403,6 +1434,21 @@
     autoCheckLabel.appendChild(autoCheck);
     autoCheckLabel.appendChild(autoCheckSpan);
     actions.appendChild(autoCheckLabel);
+
+    const autoCloseCheckLabel = document.createElement('label');
+    autoCloseCheckLabel.className = 'agy-as-check-row';
+    const autoCloseCheck = document.createElement('input');
+    autoCloseCheck.type = 'checkbox';
+    autoCloseCheck.checked = store.autoCloseAuthChrome !== false;
+    autoCloseCheck.addEventListener('change', () => {
+      store.autoCloseAuthChrome = autoCloseCheck.checked;
+      saveStore(store);
+    });
+    const autoCloseSpan = document.createElement('span');
+    autoCloseSpan.textContent = '認證後自動關閉小視窗';
+    autoCloseCheckLabel.appendChild(autoCloseCheck);
+    autoCloseCheckLabel.appendChild(autoCloseSpan);
+    panel.appendChild(autoCloseCheckLabel);
 
     if (unimported.length > 0) {
       const importAllBtn = document.createElement('button');
@@ -1619,6 +1665,20 @@
     openChromeLabel.appendChild(openChromeCheck);
     openChromeLabel.appendChild(openChromeSpan);
 
+    const closeChromeLabel = document.createElement('label');
+    closeChromeLabel.className = 'agy-as-check-row';
+    const closeChromeCheck = document.createElement('input');
+    closeChromeCheck.type = 'checkbox';
+    closeChromeCheck.checked = store.autoCloseAuthChrome !== false;
+    closeChromeCheck.addEventListener('change', () => {
+      store.autoCloseAuthChrome = closeChromeCheck.checked;
+      saveStore(store);
+    });
+    const closeChromeSpan = document.createElement('span');
+    closeChromeSpan.textContent = '認證後自動關閉右側小視窗並回焦 IDE';
+    closeChromeLabel.appendChild(closeChromeCheck);
+    closeChromeLabel.appendChild(closeChromeSpan);
+
     const errorEl = document.createElement('div');
     errorEl.className = 'agy-as-form-error';
     errorEl.style.display = 'none';
@@ -1737,6 +1797,7 @@
     form.appendChild(chromeWrap);
     form.appendChild(copyLabel);
     form.appendChild(openChromeLabel);
+    form.appendChild(closeChromeLabel);
     form.appendChild(errorEl);
     form.appendChild(actions);
 

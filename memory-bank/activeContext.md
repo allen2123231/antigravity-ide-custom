@@ -1,9 +1,12 @@
 # Active Context：當前進度與待確認事項
 
-**最後更新**：2026-12-10
+**最後更新**：2026-12-11
 
 ## 當前焦點
-已完成 **GitHub 公開專案打包與去識別化**（`allen2123231/antigravity-ide-custom`）：將專屬整合套件 `local.antigravity-custom@1.0.0`、範本化全域設定（`__USERPROFILE__`）、一鍵安裝腳本（`scripts/install.ps1`）、本機同步備份腳本（`scripts/sync-from-local.ps1`）與 `README.md` 納入 Git 版本控制並推送至 GitHub。
+1. **修復帳號切換器方案 1 套件衝突並整併至 `local.antigravity-custom@1.0.0`**（2026-12-11）：
+   - 清除前次跨對話殘留的獨立 `local.account-switcher-1.0.0` 套件（避免與 `local.antigravity-custom` 重複註冊 `agyAccountSwitcher.*` 指令導致 `command already exists` 啟動拋錯失效）。
+   - 將 `chrome-window-helper.ps1`（強化多螢幕工作區定位備援）與並排認證視窗／自動關閉回焦邏輯完整合入 `local.antigravity-custom-1.0.0/modules/account-switcher.js`，並統一 `scripts/account-switcher.js` 的所有橋接 ID 為 `local.antigravity-custom.*`，同步回 Repo。
+2. 已完成 **GitHub 公開專案打包與去識別化**（`allen2123231/antigravity-ide-custom`）：將專屬整合套件 `local.antigravity-custom@1.0.0`、範本化全域設定（`__USERPROFILE__`）、一鍵安裝腳本（`scripts/install.ps1`）、本機同步備份腳本（`scripts/sync-from-local.ps1`）與 `README.md` 納入 Git 版本控制並推送至 GitHub。
 
 ## 近期剛完成的變動（2026-12-10）
 1. **GitHub 專案打包與跨機部署腳本（`antigravity-ide-custom`）**：
@@ -19,8 +22,9 @@
    - 移除左側直欄 `border-right`、將寬度由 `42px` 調整為 `48px`（使 `32px` 按鈕在 `0..48px` 槽道中呈現 `8px / 8px` 置中，Tooltip `left: 44px`），並將按鈕 `margin` 調整為 `6px auto`、徽章 `top/right: -5px`，與右側 Activity Bar 垂直對齊誤差為 `0px`（`y = 45` 起點、步距 `44px`）。
    - 版面三兄弟統一採用細線框圖示，開啟態改以底緣 `10px × 2px` 冰藍微光條呈現；補齊 `--agy-rail-*` 淺色變數。
    - 新增編輯器分頁列水平溢位偵測（`.agy-ed-tabs-fade-left/right`），以 `20px` 漸層遮罩取代硬切檔名。
-3. **帳號切換器與磁吸分割線對齊／淺色相容（`account-switcher.js`、`center-snap.js`）**：
+3. **帳號切換器方案 1 並排視窗與磁吸分割線對齊／淺色相容（`scripts/account-switcher.js`、`modules/account-switcher.js`、`modules/chrome-window-helper.ps1`、`center-snap.js`）**：
    - 統一帳號彈窗 `bottom: 26px`、迷你膠囊 `bottom: 28px`、Toast `left: 56px; bottom: 34px; z-index: 2690`，補齊 `body:has(.monaco-workbench.vs)` 淺色樣式與 `<option>` 底色。
+   - 於 `local.antigravity-custom` 內建 `modules/chrome-window-helper.ps1` Win32 視窗定位腳本：切換帳號時於 IDE 右半邊開啟對齊的迷你 Chrome 認證視窗（保留左半邊不遮擋 `Continue with Google`），登入完成後自動透過 `WM_CLOSE` 溫和關閉該臨時視窗並將 Antigravity IDE 拉回前景；表單與匯入抽屜亦提供「認證後自動關閉右側小視窗並回焦 IDE」開關。
    - `center-snap.js` 依淺／深色模式動態切換輔助線與比例膠囊配色。
 4. **全域主題 Token 化與版面精簡（`settings.json`）**：
    - 新增 `"[Everforest Light]"` `colorCustomizations` 與 `.monaco-workbench.vs` CSS Token（`--agy-shell` / `--agy-card` 等），並於 `webview.stylesheet` 同步支援深淺色與柔化 Markdown `pre` 區塊邊框。

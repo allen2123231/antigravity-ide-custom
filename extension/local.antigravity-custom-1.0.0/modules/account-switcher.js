@@ -2,8 +2,11 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const vscode = require('vscode');
+
+const HELPER_SCRIPT = path.join(__dirname, 'chrome-window-helper.ps1');
+const AUTH_WINDOW_TTL_MS = 10 * 60 * 1000;
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -11,6 +14,34 @@ function delay(ms) {
 
 function formatErr(err) {
   return err && err.message ? err.message : String(err);
+}
+
+function runWindowHelper(args) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HELPER_SCRIPT, ...args],
+      { timeout: 10000, windowsHide: true },
+      (err, stdout, stderr) => {
+        const lines = String(stdout || '').trim().split(/\r?\n/).filter(Boolean);
+        const lastLine = lines.length > 0 ? lines[lines.length - 1] : '';
+        if (lastLine) {
+          try {
+            const parsed = JSON.parse(lastLine);
+            resolve(parsed);
+            return;
+          } catch (_) {
+            // 繼續走錯誤處理
+          }
+        }
+        if (err) {
+          reject(new Error(stderr ? String(stderr).trim() : formatErr(err)));
+          return;
+        }
+        resolve({ ok: false });
+      }
+    );
+  });
 }
 
 function findChromeExecutable() {
@@ -87,6 +118,7 @@ function launchChromeProfile(dir, allowedDirs) {
 function activate(context) {
   let isSwitching = false;
   let openCounter = 0;
+  let activeAuthWindow = null;
 
   const createBridgeItem = (idSuffix, command, priority, initialText = '·') => {
     const item = vscode.window.createStatusBarItem(
@@ -113,6 +145,48 @@ function activate(context) {
   const bridgeProfilesData = createBridgeItem('bridgeProfilesData', null, -9995);
   bridgeProfilesData.tooltip = `agy-chrome-profiles:${encodeURIComponent(JSON.stringify(chromeProfiles))}`;
 
+  async function closeTrackedAuthWindow(refocusIde = true) {
+    const tracked = activeAuthWindow;
+    activeAuthWindow = null;
+    if (!tracked) return;
+    if (Date.now() - tracked.createdAt > AUTH_WINDOW_TTL_MS) return;
+    try {
+      await runWindowHelper([
+        '-Action', 'close',
+        '-MiniHwnd', String(tracked.miniHwnd || 0),
+        '-IdeHwnd', refocusIde ? String(tracked.ideHwnd || 0) : '0'
+      ]);
+    } catch (_) {
+      // 忽略關閉臨時視窗失敗
+    }
+  }
+
+  async function openDockedAuthChrome(dir) {
+    if (!dir || !allowedChromeDirs.has(dir)) {
+      throw new Error(`找不到 Chrome 設定檔：${dir || '(空)'}`);
+    }
+    const chromeExe = findChromeExecutable();
+    if (!chromeExe) {
+      throw new Error('找不到 Google Chrome 執行檔');
+    }
+    if (activeAuthWindow && Date.now() - activeAuthWindow.createdAt <= AUTH_WINDOW_TTL_MS) {
+      await closeTrackedAuthWindow(false);
+    }
+    const res = await runWindowHelper([
+      '-Action', 'open',
+      '-ChromeExe', chromeExe,
+      '-ProfileDir', dir
+    ]);
+    if (res && res.ok) {
+      activeAuthWindow = {
+        miniHwnd: Number(res.miniHwnd || 0),
+        ideHwnd: Number(res.ideHwnd || 0),
+        dir,
+        createdAt: Date.now()
+      };
+    }
+  }
+
   chromeProfiles.forEach((p) => {
     const cmdId = `agyAccountSwitcher.openChromeProfile_${p.idx}`;
     context.subscriptions.push(
@@ -125,7 +199,33 @@ function activate(context) {
       })
     );
     createBridgeItem(`bridgeChrome_${p.idx}`, cmdId, -10000 - p.idx);
+
+    const authCmdId = `agyAccountSwitcher.openChromeAuth_${p.idx}`;
+    context.subscriptions.push(
+      vscode.commands.registerCommand(authCmdId, async () => {
+        try {
+          await openDockedAuthChrome(p.dir);
+        } catch (err) {
+          vscode.window.showWarningMessage(`無法開啟並排 Chrome 視窗（${formatErr(err)}）`);
+        }
+      })
+    );
+    createBridgeItem(`bridgeChromeAuth_${p.idx}`, authCmdId, -10100 - p.idx);
   });
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('agyAccountSwitcher.finishAuthWindow', async () => {
+      await closeTrackedAuthWindow(true);
+    })
+  );
+  createBridgeItem('bridgeFinishAuth', 'agyAccountSwitcher.finishAuthWindow', -9996);
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('agyAccountSwitcher.cancelAuthTracking', () => {
+      activeAuthWindow = null;
+    })
+  );
+  createBridgeItem('bridgeCancelAuth', 'agyAccountSwitcher.cancelAuthTracking', -9997);
 
   async function focusAgentSignIn() {
     await vscode.commands.executeCommand('antigravity.signIn');

@@ -6,7 +6,6 @@
   "workbench.auxiliaryActivityBar.location": "top",
   "workbench.secondarySideBar.showLabels": true,
   "antigravity.defaultGroupByNone": false,
-
   "workbench.tree.indent": 14,
   "workbench.tree.renderIndentGuides": "none",
   "workbench.list.smoothScrolling": true,
@@ -25,7 +24,6 @@
   "editor.scrollbar.horizontalScrollbarSize": 8,
   "terminal.integrated.smoothScrolling": true,
   "markdown.preview.doubleClickToSwitchToEditor": false,
-
   "workbench.colorCustomizations": {
     "[Nord]": {
       "foreground": "#D8DEE9",
@@ -35,13 +33,11 @@
       "scrollbarSlider.background": "#4C566A55",
       "scrollbarSlider.hoverBackground": "#4C566A88",
       "scrollbarSlider.activeBackground": "#4C566AAA",
-
       "titleBar.activeBackground": "#393D49",
       "titleBar.inactiveBackground": "#393D49",
       "titleBar.activeForeground": "#C5CDD9",
       "titleBar.inactiveForeground": "#7C8598",
       "titleBar.border": "#00000000",
-
       "activityBar.background": "#393D49",
       "activityBar.border": "#00000000",
       "activityBar.activeBorder": "#00000000",
@@ -50,14 +46,12 @@
       "activityBar.inactiveForeground": "#8A93A6",
       "activityBarBadge.background": "#8BB5C5",
       "activityBarBadge.foreground": "#242933",
-
       "sideBar.background": "#393D49",
       "sideBar.border": "#00000000",
       "sideBarTitle.foreground": "#A8B0C0",
       "sideBarSectionHeader.background": "#393D49",
       "sideBarSectionHeader.foreground": "#9AA4B6",
       "sideBarSectionHeader.border": "#00000000",
-
       "list.activeSelectionBackground": "#00000000",
       "list.activeSelectionForeground": "#F2F5FA",
       "list.inactiveSelectionBackground": "#00000000",
@@ -66,7 +60,6 @@
       "list.hoverBackground": "#FFFFFF0A",
       "list.focusOutline": "#00000000",
       "list.inactiveFocusOutline": "#00000000",
-
       "editor.background": "#2E3440",
       "editor.foreground": "#D8DEE9",
       "editor.lineHighlightBackground": "#353B48",
@@ -78,7 +71,6 @@
       "editorGroupHeader.noTabsBackground": "#393D49",
       "editorGroupHeader.tabsBorder": "#00000000",
       "editorGroupHeader.border": "#00000000",
-
       "tab.activeBackground": "#00000000",
       "tab.unfocusedActiveBackground": "#00000000",
       "tab.inactiveBackground": "#00000000",
@@ -90,11 +82,9 @@
       "tab.activeBorderTop": "#00000000",
       "tab.unfocusedActiveBorderTop": "#00000000",
       "tab.lastPinnedBorder": "#00000000",
-
       "panel.background": "#2E3440",
       "panel.border": "#00000000",
       "panelTitle.activeBorder": "#A8B0C0",
-
       "statusBar.background": "#393D49",
       "statusBar.noFolderBackground": "#393D49",
       "statusBar.debuggingBackground": "#393D49",
@@ -103,7 +93,6 @@
       "statusBarItem.remoteBackground": "#393D49",
       "statusBarItem.remoteForeground": "#A8B0C0",
       "statusBarItem.hoverBackground": "#FFFFFF0F",
-
       "input.background": "#343945",
       "input.border": "#FFFFFF1A",
       "input.foreground": "#ECEFF4",
@@ -124,13 +113,11 @@
       "scrollbarSlider.background": "#87968644",
       "scrollbarSlider.hoverBackground": "#87968677",
       "scrollbarSlider.activeBackground": "#879686AA",
-
       "titleBar.activeBackground": "#EFEBD4",
       "titleBar.inactiveBackground": "#EFEBD4",
       "titleBar.activeForeground": "#4B565C",
       "titleBar.inactiveForeground": "#879686",
       "titleBar.border": "#00000000",
-
       "activityBar.background": "#EFEBD4",
       "activityBar.border": "#00000000",
       "activityBar.activeBorder": "#00000000",
@@ -139,14 +126,12 @@
       "activityBar.inactiveForeground": "#879686",
       "activityBarBadge.background": "#3A94C5",
       "activityBarBadge.foreground": "#FDF6E3",
-
       "sideBar.background": "#EFEBD4",
       "sideBar.border": "#00000000",
       "sideBarTitle.foreground": "#5C6A72",
       "sideBarSectionHeader.background": "#EFEBD4",
       "sideBarSectionHeader.foreground": "#5C6A72",
       "sideBarSectionHeader.border": "#00000000",
-
       "list.activeSelectionBackground": "#00000000",
       "list.activeSelectionForeground": "#2D353B",
       "list.inactiveSelectionBackground": "#00000000",
@@ -155,7 +140,6 @@
       "list.hoverBackground": "#5C6A720E",
       "list.focusOutline": "#00000000",
       "list.inactiveFocusOutline": "#00000000",
-
       "editor.background": "#FDF6E3",
       "editor.foreground": "#5C6A72",
       "editor.lineHighlightBackground": "#F4F0D9",
@@ -167,7 +151,6 @@
       "editorGroupHeader.noTabsBackground": "#EFEBD4",
       "editorGroupHeader.tabsBorder": "#00000000",
       "editorGroupHeader.border": "#00000000",
-
       "tab.activeBackground": "#00000000",
       "tab.unfocusedActiveBackground": "#00000000",
       "tab.inactiveBackground": "#00000000",
@@ -179,11 +162,9 @@
       "tab.activeBorderTop": "#00000000",
       "tab.unfocusedActiveBorderTop": "#00000000",
       "tab.lastPinnedBorder": "#00000000",
-
       "panel.background": "#FDF6E3",
       "panel.border": "#00000000",
       "panelTitle.activeBorder": "#5C6A72",
-
       "statusBar.background": "#EFEBD4",
       "statusBar.noFolderBackground": "#EFEBD4",
       "statusBar.debuggingBackground": "#EFEBD4",
@@ -192,7 +173,6 @@
       "statusBarItem.remoteBackground": "#EFEBD4",
       "statusBarItem.remoteForeground": "#5C6A72",
       "statusBarItem.hoverBackground": "#5C6A7214",
-
       "input.background": "#F8F4E8",
       "input.border": "#5C6A7226",
       "input.foreground": "#2D353B",
@@ -206,7 +186,6 @@
       "progressBar.background": "#3A94C5"
     }
   },
-
   "custom-ui-style.webview.enable": true,
   "custom-ui-style.external.imports": [
     "file:///__USERPROFILE__/.antigravity-ide/extensions/local.antigravity-custom-1.0.0/scripts/center-snap.js",
@@ -305,7 +284,6 @@
     ".monaco-workbench .part.editor .editor-group-container > .editor-container .monaco-editor .scrollbar.vertical > .slider, .monaco-workbench .part.panel .scrollbar.vertical > .slider, .monaco-workbench .part.sidebar .scrollbar.vertical > .slider": {
       "border-radius": "999px !important"
     },
-
     ".monaco-workbench .part.titlebar .menubar .menubar-menu-button": {
       "font-size": "13.5px !important",
       "padding": "0 2px !important"
@@ -334,7 +312,6 @@
     ".monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar > .actions-container > .action-item:has([aria-label^='Quick Open'])::after": {
       "display": "none !important"
     },
-
     ".monaco-workbench .part.activitybar > .content": {
       "padding-top": "4px !important",
       "overflow": "visible !important"
@@ -393,7 +370,6 @@
       "border": "1.5px solid var(--agy-shell) !important",
       "box-shadow": "0 2px 5px rgba(0,0,0,0.30) !important"
     },
-
     ".monaco-workbench .part.editor, .monaco-workbench .part.editor > .content, .monaco-workbench .part.editor > .content .editor-group-container": {
       "background-color": "var(--agy-shell) !important"
     },
@@ -480,7 +456,6 @@
       "border-right": "none !important",
       "border-radius": "12px 0px 0px 12px !important"
     },
-
     ".monaco-workbench.noauxiliarybar .part.editor .split-view-container > .split-view-view:first-child": {
       "padding-left": "42px !important",
       "box-sizing": "border-box !important"
@@ -699,7 +674,6 @@
       "padding-bottom": "4px !important",
       "box-sizing": "border-box !important"
     },
-
     ".monaco-workbench .part.editor > .content .editor-group-container > .title .tabs-and-actions-container": {
       "padding": "0 12px 0 10px !important",
       "align-items": "center !important",
@@ -772,7 +746,6 @@
     ".monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Open Preview to the Side']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Show Source']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Go Back']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Go Forward'])": {
       "display": "none !important"
     },
-
     ".monaco-workbench .part.sidebar > .title": {
       "height": "30px !important",
       "padding-left": "12px !important",
