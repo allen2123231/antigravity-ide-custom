@@ -14,14 +14,14 @@
   ],
   "main": "./extension.js",
   "extensionPack": [
-    "subframe7536.custom-ui-style"
+    "subframe7536.custom-ui-style",
+    "bierner.markdown-mermaid"
   ],
   "activationEvents": [
     "onStartupFinished",
     "onView:agyProjectConversations.list",
     "onCommand:mdPreviewToolbar.openInPlace",
     "onCommand:mdPreviewToolbar.openSourceInPlace",
-    "onCommand:mdPreviewToolbar.openFocusSplit",
     "onCommand:mdPreviewToolbar.returnToAi",
     "onCommand:mdPreviewToolbar.commentForSelection",
     "onCommand:mdPreviewToolbar.toggleInlineDiff",
@@ -77,11 +77,6 @@
         "command": "mdPreviewToolbar.openSourceInPlace",
         "title": "切回原始碼編輯（同分頁切換）",
         "icon": "$(edit)"
-      },
-      {
-        "command": "mdPreviewToolbar.openFocusSplit",
-        "title": "專注並排預覽（雙欄並排＋收合左側 AI）",
-        "icon": "$(book)"
       },
       {
         "command": "mdPreviewToolbar.returnToAi",
@@ -260,11 +255,6 @@
           "command": "mdPreviewToolbar.openInPlace",
           "when": "editorLangId =~ /^(markdown|prompt|instructions|chatmode)$/ && !notebookEditorFocused",
           "group": "navigation@1"
-        },
-        {
-          "command": "mdPreviewToolbar.openFocusSplit",
-          "when": "editorLangId =~ /^(markdown|prompt|instructions|chatmode)$/ && !notebookEditorFocused",
-          "group": "navigation@2"
         },
         {
           "command": "mdPreviewToolbar.openSourceInPlace",

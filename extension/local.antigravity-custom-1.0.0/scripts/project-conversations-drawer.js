@@ -18,7 +18,9 @@
   const DRAWER_ID = 'agy-pc-drawer';
   const BACKDROP_ID = 'agy-pc-backdrop';
   const TABS_ID = 'agy-pc-left-tabs';
+  const RIGHT_TABS_ID = 'agy-pc-right-tabs';
   const TABS_MENU_ID = 'agy-pc-tabs-menu';
+  const LAYOUT_BRIDGE_ID = 'local.antigravity-custom.bridgeLayoutState';
   const DOCK_HEADER_ID = 'agy-pc-dock-header';
   const TOAST_ID = 'agy-pc-toast';
   const BRIDGE_ID = 'local.antigravity-custom.bridgeMeta';
@@ -26,6 +28,8 @@
   const PREF_KEY = 'agy.projectConversations.prefs.v1';
   const TABS_KEY_PREFIX = 'agy.projectConversations.leftTabs.v1::';
   const CODEX_DRAFT_TAB_ID = '__codex_new__';
+  const GEMINI_DRAFT_TAB_ID = '__gemini_new__';
+  const CODEX_UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
   const DOCK_MIN_AUX_WIDTH = 620;
   const DOCK_WIDTH_MIN = 200;
@@ -33,27 +37,54 @@
   const DOCK_AGENT_MIN_WIDTH = 320;
 
   let activeProvider = null;
+  const rightLayout = { activeRight: 'code', hasCodex: false, hasReader: false };
+  const isDualBrainMode = () => activeProvider === 'gemini' && rightLayout.hasCodex;
+  const isDualCodexMode = () => activeProvider === 'codex' && rightLayout.hasCodex;
+  let focusedCodexSide = 'left';
   const emptyData = {
-    activeId: '', manualOpenSeq: 0, workspaceKey: '', workspaceName: '',
+    activeId: '', manualOpenSeq: 0, leftActiveId: '', leftOpenSeq: 0,
+    rightActiveId: '', rightOpenSeq: 0, rightTabThreadId: '', rightTabIsNew: false, rightHasTab: false,
+    workspaceKey: '', workspaceName: '',
     matchedProjectNames: [], projectConversations: [], otherConversations: []
   };
   const dataByProvider = { gemini: { ...emptyData }, codex: { ...emptyData } };
-  const leftTabsByProvider = { gemini: [], codex: [] };
+  const leftTabsByProvider = { gemini: [] };
+  const codexTabsBySide = { left: [], right: [] };
   const manualSeqByProvider = { gemini: -1, codex: -1 };
   let lastCodexPromotedSeq = 0;
   let lastIncomingRev = -1;
   let codexDraftKnownIds = new Set();
   let codexDraftPending = false;
+  let codexDraftTarget = null;
   let codexDraftRequest = null;
-  let codexAutoRestored = false;
-  let codexAutoRestoreTimer = null;
+  let geminiDraftKnownIds = new Set();
+  let geminiDraftPending = false;
+  let geminiDraftRequest = null;
+  let codexLeftActionsInFlight = 0;
+  let codexRightActionsInFlight = 0;
+  let codexLeftRestoreTimers = [];
+  let codexLeftRestorePoll = null;
+  let codexLeftUserActed = false;
+  let codexLeftColdConfirmDoneWorkspace = '';
+  let codexRightAutoRestoreTimer = null;
+  let codexRightRestoredWorkspace = '';
+  let codexRightUserActed = false;
 
   function getProviderData(provider = activeProvider || 'gemini') {
-    return dataByProvider[provider];
+    return dataByProvider[provider] || dataByProvider.gemini;
   }
 
-  function getProviderTabs(provider = activeProvider || 'gemini') {
-    return leftTabsByProvider[provider];
+  function getCodexTabs(side = 'left') {
+    return codexTabsBySide[side === 'right' ? 'right' : 'left'];
+  }
+
+  function setCodexTabs(side, tabs) {
+    codexTabsBySide[side === 'right' ? 'right' : 'left'] = Array.isArray(tabs) ? tabs : [];
+  }
+
+  function getProviderTabs(provider = activeProvider || 'gemini', side = 'left') {
+    if (provider === 'codex') return getCodexTabs(side);
+    return leftTabsByProvider.gemini;
   }
 
   const uiState = {
@@ -61,10 +92,12 @@
     search: '',
     searchOpen: false,
     mainExpanded: true,
+    codexExpanded: true,
     otherExpanded: false,
     archivedExpanded: false,
     focusedIndex: -1,
     tabsMenuOpen: false,
+    tabsMenuTarget: 'left',
     clickMode: 'replace', // replace | left-tab | right-tab
     density: 'compact', // comfortable | compact
     dockWidth: 248,
@@ -73,8 +106,11 @@
     bridge: { port: 0, token: '', rev: 0, toggleSeq: 0, promotedSeq: 0 },
     hasLoadedOnce: false,
     get data() { return getProviderData(); },
-    get leftTabs() { return getProviderTabs(); },
-    set leftTabs(tabs) { leftTabsByProvider[activeProvider || 'gemini'] = tabs; }
+    get leftTabs() { return activeProvider === 'codex' ? codexTabsBySide.left : leftTabsByProvider.gemini; },
+    set leftTabs(tabs) {
+      if (activeProvider === 'codex') codexTabsBySide.left = tabs;
+      else leftTabsByProvider.gemini = tabs;
+    }
   };
 
   let fetchInFlight = null;
@@ -161,67 +197,312 @@
     } catch (_) {}
   }
 
-  function getTabsStorageKey(provider) {
-    const prefix = provider === 'codex' ? 'agy-pc-codex-tabs-v1:' : TABS_KEY_PREFIX;
-    return prefix + (getProviderData(provider).workspaceKey || 'global');
+  function getTabsStorageKey(provider, side = 'left') {
+    if (provider === 'codex') {
+      const prefix = side === 'right' ? 'agy-pc-codex-right-tabs-v1:' : 'agy-pc-codex-left-tabs-v1:';
+      return prefix + (getProviderData('codex').workspaceKey || 'global');
+    }
+    return TABS_KEY_PREFIX + (getProviderData(provider).workspaceKey || 'global');
+  }
+
+  function filterSavedTabList(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const tab of raw) {
+      if (!tab || typeof tab.id !== 'string' || !tab.id) continue;
+      if (tab.isDraft || tab.id === CODEX_DRAFT_TAB_ID || tab.id === GEMINI_DRAFT_TAB_ID) continue;
+      if (seen.has(tab.id)) continue;
+      seen.add(tab.id);
+      out.push({ id: tab.id, title: typeof tab.title === 'string' ? tab.title : '' });
+    }
+    return out;
+  }
+
+  function dedupeCodexSideTabs(prioritySide = 'right') {
+    const keepSide = prioritySide === 'left' ? 'left' : 'right';
+    const otherSide = keepSide === 'right' ? 'left' : 'right';
+    const dedupeSelf = (tabs) => {
+      const seen = new Set();
+      return tabs.filter((tab) => {
+        if (!tab || typeof tab.id !== 'string' || !tab.id || seen.has(tab.id)) return false;
+        seen.add(tab.id);
+        return true;
+      });
+    };
+    const kept = dedupeSelf(getCodexTabs(keepSide));
+    const keepIds = new Set(kept.map((t) => t.id));
+    const other = dedupeSelf(getCodexTabs(otherSide)).filter((tab) => !keepIds.has(tab.id));
+    setCodexTabs(keepSide, kept);
+    setCodexTabs(otherSide, other);
   }
 
   function loadLeftTabsForWorkspace(provider) {
-    leftTabsByProvider[provider] = [];
+    if (provider !== 'codex') {
+      leftTabsByProvider.gemini = [];
+      try {
+        const saved = JSON.parse(localStorage.getItem(getTabsStorageKey('gemini')) || '[]');
+        leftTabsByProvider.gemini = filterSavedTabList(saved);
+      } catch (_) {}
+      return;
+    }
+
+    codexTabsBySide.left = [];
+    codexTabsBySide.right = [];
+    const wk = getProviderData('codex').workspaceKey || 'global';
     try {
-      const saved = JSON.parse(localStorage.getItem(getTabsStorageKey(provider)) || '[]');
-      if (Array.isArray(saved)) {
-        leftTabsByProvider[provider] = saved.filter(tab => tab && typeof tab.id === 'string' && tab.id &&
-          !tab.isDraft && tab.id !== CODEX_DRAFT_TAB_ID);
+      const leftKey = getTabsStorageKey('codex', 'left');
+      const rightKey = getTabsStorageKey('codex', 'right');
+      const rawLeft = localStorage.getItem(leftKey);
+      const rawRight = localStorage.getItem(rightKey);
+
+      if (rawLeft === null && rawRight === null) {
+        const legacyRaw = localStorage.getItem('agy-pc-codex-tabs-v1:' + wk);
+        const legacyTabs = legacyRaw ? filterSavedTabList(JSON.parse(legacyRaw)) : [];
+        const savedRightId = readSavedCodexId('right') || readSavedCodexId('shared');
+        const savedLeftId = readSavedCodexId('left');
+        const rightTabs = [];
+        const leftTabs = [];
+        const rightPreferred = rightLayout.hasCodex || !savedLeftId || savedRightId === savedLeftId;
+        for (const tab of legacyTabs) {
+          if (tab.id === savedRightId && (rightPreferred || tab.id !== savedLeftId)) {
+            rightTabs.push(tab);
+          } else if (tab.id === savedLeftId) {
+            leftTabs.push(tab);
+          } else if (rightPreferred) {
+            rightTabs.push(tab);
+          } else {
+            leftTabs.push(tab);
+          }
+        }
+        if (legacyTabs.length > 0 && rightTabs.length === 0 && leftTabs.length > 1) {
+          rightTabs.push(leftTabs.pop());
+        }
+        codexTabsBySide.right = rightTabs;
+        codexTabsBySide.left = leftTabs;
+        dedupeCodexSideTabs('right');
+        saveLeftTabsForWorkspace('codex', 'both');
+        return;
+      }
+
+      if (rawLeft !== null) codexTabsBySide.left = filterSavedTabList(JSON.parse(rawLeft));
+      if (rawRight !== null) codexTabsBySide.right = filterSavedTabList(JSON.parse(rawRight));
+      dedupeCodexSideTabs('right');
+    } catch (_) {}
+  }
+
+  function saveLeftTabsForWorkspace(provider = activeProvider || 'gemini', side = 'left') {
+    try {
+      if (provider !== 'codex') {
+        const tabs = leftTabsByProvider.gemini.filter(tab =>
+          !tab.isDraft && tab.id !== CODEX_DRAFT_TAB_ID && tab.id !== GEMINI_DRAFT_TAB_ID);
+        localStorage.setItem(getTabsStorageKey('gemini'), JSON.stringify(tabs));
+        return;
+      }
+      const sides = side === 'both' ? ['left', 'right'] : [side === 'right' ? 'right' : 'left'];
+      for (const s of sides) {
+        const tabs = getCodexTabs(s).filter(tab =>
+          !tab.isDraft && tab.id !== CODEX_DRAFT_TAB_ID && tab.id !== GEMINI_DRAFT_TAB_ID);
+        localStorage.setItem(getTabsStorageKey('codex', s), JSON.stringify(tabs));
       }
     } catch (_) {}
   }
 
-  function saveLeftTabsForWorkspace(provider = activeProvider || 'gemini') {
-    try {
-      const tabs = getProviderTabs(provider).filter(tab => !tab.isDraft && tab.id !== CODEX_DRAFT_TAB_ID);
-      localStorage.setItem(getTabsStorageKey(provider), JSON.stringify(tabs));
-    } catch (_) {}
+  function codexActiveStorageKey(target = 'shared') {
+    let prefix = 'agy-pc-codex-active-v1:';
+    if (target === 'left') prefix = 'agy-pc-codex-left-active-v1:';
+    else if (target === 'right') prefix = 'agy-pc-codex-right-active-v1:';
+    return prefix + (getProviderData('codex').workspaceKey || 'global');
   }
 
-  function codexActiveStorageKey() {
-    return `agy-pc-codex-active-v1:${getProviderData('codex').workspaceKey || 'global'}`;
-  }
-
-  function saveActiveCodexId(id) {
+  function saveActiveCodexId(id, target) {
     if (!id || id === CODEX_DRAFT_TAB_ID) return;
-    try { localStorage.setItem(codexActiveStorageKey(), id); } catch (_) {}
+    try { localStorage.setItem(codexActiveStorageKey(target), id); } catch (_) {}
+  }
+
+  function readSavedCodexId(target) {
+    try { return localStorage.getItem(codexActiveStorageKey(target)) || ''; } catch (_) { return ''; }
+  }
+
+  function getCodexActiveId(side = 'left') {
+    const data = getProviderData('codex');
+    return side === 'right' ? (data.rightActiveId || '') : (data.leftActiveId || '');
+  }
+
+  function getOtherSideCodexId(side) {
+    const data = getProviderData('codex');
+    if (side === 'left') {
+      if (!rightLayout.hasCodex && !data.rightHasTab) return '';
+      const id = data.rightTabThreadId || data.rightActiveId || '';
+      return id && id !== CODEX_DRAFT_TAB_ID ? id : '';
+    }
+    const id = data.leftActiveId || '';
+    return id && id !== CODEX_DRAFT_TAB_ID ? id : '';
+  }
+
+  function getCodexPreferredAltIds(excludeId, side = 'left') {
+    const sameSide = getCodexTabs(side)
+      .map(tab => tab.id)
+      .filter(id => id && id !== excludeId && id !== CODEX_DRAFT_TAB_ID)
+      .reverse();
+    const otherSide = getCodexTabs(side === 'right' ? 'left' : 'right')
+      .map(tab => tab.id)
+      .filter(id => id && id !== excludeId && id !== CODEX_DRAFT_TAB_ID)
+      .reverse();
+    return [...sameSide, ...otherSide];
+  }
+
+  function getCurrentLeftPanelMode() {
+    const wb = document.querySelector('.monaco-workbench');
+    if (!wb || wb.classList.contains('noauxiliarybar')) return 'collapsed';
+    const aux = getAuxActiveProvider();
+    return aux === 'codex' ? 'codex' : aux === 'gemini' ? 'gemini' : 'other';
+  }
+
+  function isLeftCodexWebviewMounted() {
+    const wb = document.querySelector('.monaco-workbench');
+    if (!wb || wb.classList.contains('noauxiliarybar') || getAuxActiveProvider() !== 'codex') return false;
+    const iframe = wb.querySelector('div[data-agy-wv="aux"] iframe.webview') ||
+      wb.querySelector('.part.auxiliarybar iframe.webview');
+    if (!(iframe instanceof HTMLElement)) return false;
+    const rect = iframe.getBoundingClientRect();
+    return rect.width > 40 && rect.height > 40;
   }
 
   function cancelCodexAutoRestore() {
-    clearTimeout(codexAutoRestoreTimer);
-    codexAutoRestoreTimer = null;
+    while (codexLeftRestoreTimers.length > 0) {
+      clearTimeout(codexLeftRestoreTimers.pop());
+    }
+    if (codexLeftRestorePoll) {
+      clearInterval(codexLeftRestorePoll);
+      codexLeftRestorePoll = null;
+    }
+  }
+
+  function cancelRightCodexAutoRestore() {
+    if (codexRightAutoRestoreTimer) {
+      clearTimeout(codexRightAutoRestoreTimer);
+      codexRightAutoRestoreTimer = null;
+    }
+  }
+
+  function pickCodexRestoreTarget(side) {
+    const data = getProviderData('codex');
+    const otherSide = side === 'right' ? 'left' : 'right';
+    const excludedId = getOtherSideCodexId(side);
+    const otherTabIds = new Set(getCodexTabs(otherSide).map(t => t.id));
+    const isValid = id => !!id && id !== CODEX_DRAFT_TAB_ID && id !== excludedId && !!getConversationById(id, 'codex');
+    const isStrict = id => isValid(id) && !otherTabIds.has(id);
+    const ownTabs = getCodexTabs(side).map(tab => tab.id).reverse();
+    const projIds = data.projectConversations.filter(c => !c.archived).map(c => c.id);
+    const candidates = side === 'right'
+      ? [readSavedCodexId('right'), readSavedCodexId('shared'), ...ownTabs, ...projIds]
+      : [readSavedCodexId('left'), ...ownTabs, readSavedCodexId('shared'), ...projIds];
+    return candidates.find(isStrict) || candidates.find(isValid) || '';
   }
 
   function scheduleCodexAutoRestore() {
     const data = getProviderData('codex');
-    if (activeProvider !== 'codex' || codexAutoRestored || codexAutoRestoreTimer ||
-        !uiState.hasLoadedOnce || codexDraftPending || data.manualOpenSeq !== 0) return;
+    if (activeProvider !== 'codex' || codexLeftUserActed || codexLeftActionsInFlight ||
+        !uiState.hasLoadedOnce || data.leftOpenSeq !== 0 || codexDraftTarget === 'left') return;
+    if (codexLeftRestoreTimers.length > 0 || codexLeftRestorePoll) return;
 
-    const isValid = id => !!id && id !== CODEX_DRAFT_TAB_ID && !!getConversationById(id, 'codex');
-    let saved = '';
-    try { saved = localStorage.getItem(codexActiveStorageKey()); } catch (_) {}
-    const target = isValid(saved) ? saved
-      : getProviderTabs('codex').findLast(tab => isValid(tab.id))?.id || data.activeId;
+    const target = pickCodexRestoreTarget('left');
+    if (!target) return;
+    const targetWorkspace = data.workspaceKey;
 
-    if (!isValid(target)) return;
-    codexAutoRestored = true;
-    codexAutoRestoreTimer = setTimeout(() => {
-      codexAutoRestoreTimer = null;
-      if (activeProvider !== 'codex' || getAuxActiveProvider() !== 'codex') {
-        codexAutoRestored = false;
+    const enqueuePhasedRestore = () => {
+      if (activeProvider !== 'codex' || codexLeftUserActed || codexLeftActionsInFlight || codexDraftTarget === 'left') return;
+      const runStage = (confirmCold) => {
+        const current = getProviderData('codex');
+        if (activeProvider !== 'codex' || getAuxActiveProvider() !== 'codex') return;
+        if (codexLeftUserActed || codexLeftActionsInFlight || codexDraftTarget === 'left') return;
+        if (current.workspaceKey !== targetWorkspace) return;
+        if (!confirmCold && current.leftOpenSeq !== 0) return;
+        let effectiveTarget = target;
+        if (effectiveTarget === getOtherSideCodexId('left')) {
+          effectiveTarget = pickCodexRestoreTarget('left');
+        }
+        if (!effectiveTarget || effectiveTarget === getOtherSideCodexId('left')) return;
+        if (confirmCold && current.leftActiveId && current.leftActiveId !== effectiveTarget) return;
+        if (confirmCold) {
+          if (codexLeftColdConfirmDoneWorkspace === targetWorkspace) return;
+          codexLeftColdConfirmDoneWorkspace = targetWorkspace;
+        }
+        void bridgePostAction({
+          type: 'open', id: effectiveTarget, provider: 'codex', target: 'left',
+          autoRestore: true, preferredAltIds: getCodexPreferredAltIds(effectiveTarget, 'right')
+        });
+      };
+
+      const t1 = setTimeout(() => {
+        codexLeftRestoreTimers = codexLeftRestoreTimers.filter(id => id !== t1);
+        runStage(false);
+      }, 600);
+      codexLeftRestoreTimers.push(t1);
+
+      if (codexLeftColdConfirmDoneWorkspace !== targetWorkspace) {
+        const t2 = setTimeout(() => {
+          codexLeftRestoreTimers = codexLeftRestoreTimers.filter(id => id !== t2);
+          runStage(true);
+        }, 3200);
+        codexLeftRestoreTimers.push(t2);
+      }
+    };
+
+    if (isLeftCodexWebviewMounted()) {
+      enqueuePhasedRestore();
+      return;
+    }
+
+    let waitTries = 0;
+    codexLeftRestorePoll = setInterval(() => {
+      waitTries += 1;
+      const current = getProviderData('codex');
+      if (activeProvider !== 'codex' || codexLeftUserActed || codexDraftTarget === 'left' ||
+          current.workspaceKey !== targetWorkspace || current.leftOpenSeq !== 0) {
+        cancelCodexAutoRestore();
         return;
       }
+      if (isLeftCodexWebviewMounted()) {
+        clearInterval(codexLeftRestorePoll);
+        codexLeftRestorePoll = null;
+        enqueuePhasedRestore();
+      } else if (waitTries >= 50) {
+        clearInterval(codexLeftRestorePoll);
+        codexLeftRestorePoll = null;
+      }
+    }, 300);
+  }
+
+  function scheduleRightCodexAutoRestore() {
+    const data = getProviderData('codex');
+    if (!uiState.hasLoadedOnce || rightLayout.activeRight !== 'codex') return;
+    if (!data.rightTabIsNew || data.rightTabThreadId || data.rightOpenSeq !== 0) return;
+    if (codexRightUserActed || codexRightActionsInFlight || codexDraftPending || codexDraftTarget === 'right') return;
+    if (codexRightRestoredWorkspace === data.workspaceKey || codexRightAutoRestoreTimer) return;
+
+    const target = pickCodexRestoreTarget('right');
+    if (!target) return;
+    const targetWorkspace = data.workspaceKey;
+
+    codexRightAutoRestoreTimer = setTimeout(() => {
+      codexRightAutoRestoreTimer = null;
       const current = getProviderData('codex');
-      if (codexDraftPending || current.manualOpenSeq !== 0 ||
-          current.workspaceKey !== data.workspaceKey || !isValid(target)) return;
-      void bridgePostAction({ type: 'open', id: target, provider: 'codex' });
-    }, 250);
+      if (rightLayout.activeRight !== 'codex' || !current.rightTabIsNew || current.rightTabThreadId || current.rightOpenSeq !== 0) return;
+      if (codexRightUserActed || codexRightActionsInFlight || codexDraftPending || codexDraftTarget === 'right') return;
+      if (current.workspaceKey !== targetWorkspace) return;
+      let effectiveTarget = target;
+      if (effectiveTarget === getOtherSideCodexId('right')) {
+        effectiveTarget = pickCodexRestoreTarget('right');
+      }
+      if (!effectiveTarget || effectiveTarget === getOtherSideCodexId('right')) return;
+      codexRightRestoredWorkspace = targetWorkspace;
+      void bridgePostAction({
+        type: 'open', id: effectiveTarget, provider: 'codex', target: 'right',
+        autoRestore: true, preferredAltIds: getCodexPreferredAltIds(effectiveTarget, 'left')
+      });
+    }, 350);
   }
 
   function formatRelativeTime(ms) {
@@ -535,6 +816,12 @@
       #${TABS_ID} .agy-pc-ltab.is-active .agy-pc-ltab-dot {
         background: var(--agy-pc-accent);
         opacity: 1;
+      }
+
+      #${TABS_ID} .agy-pc-ltab.is-other-side:not(.is-active) .agy-pc-ltab-dot {
+        background: transparent;
+        border: 1.5px solid var(--agy-pc-pin);
+        opacity: 0.92;
       }
 
       #${TABS_ID} .agy-pc-ltab-dot.is-running {
@@ -950,6 +1237,47 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      #${DOCK_HEADER_ID} .agy-pc-dock-title-wrap,
+      #${DRAWER_ID} .agy-pc-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .agy-pc-focus-pill {
+        display: none;
+        align-items: center;
+        height: 17px;
+        padding: 0 6px;
+        border-radius: 999px;
+        border: 1px solid var(--agy-pc-border-soft);
+        background: var(--agy-pc-surface);
+        color: var(--agy-pc-text-muted);
+        font-size: 10px;
+        font-weight: 600;
+        font-family: inherit;
+        line-height: 1;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+      }
+
+      .agy-pc-focus-pill.is-visible {
+        display: inline-flex;
+      }
+
+      .agy-pc-focus-pill:hover {
+        background: var(--agy-pc-hover);
+        color: var(--agy-pc-text);
+      }
+
+      .agy-pc-focus-pill.is-right {
+        border-color: rgba(139, 181, 197, 0.45);
+        color: var(--agy-pc-accent);
       }
 
       #${DOCK_HEADER_ID} .agy-pc-dock-actions {
@@ -1507,8 +1835,20 @@
       }
 
       #${DRAWER_ID} .agy-pc-card.is-active .agy-pc-card-title,
+      #${DRAWER_ID} .agy-pc-card.is-right-active .agy-pc-card-title,
       #${DRAWER_ID} .agy-pc-card:hover .agy-pc-card-title {
         color: var(--agy-pc-text);
+      }
+
+      #${DRAWER_ID} .agy-pc-card.is-right-active:not(.is-active)::before {
+        background: transparent;
+        border: 1px solid var(--agy-pc-border-soft);
+        box-shadow: none;
+      }
+
+      #${DRAWER_ID} .agy-pc-card.is-right-active.is-target-side:not(.is-active)::before {
+        border-color: rgba(139, 181, 197, 0.42);
+        background: var(--agy-pc-row-hover);
       }
 
       #${DRAWER_ID} .agy-pc-card-right {
@@ -1516,7 +1856,39 @@
         display: flex;
         align-items: center;
         justify-content: flex-end;
+        gap: 4px;
         flex-shrink: 0;
+      }
+
+      #${DRAWER_ID} .agy-pc-side-badge {
+        display: none;
+        align-items: center;
+        justify-content: center;
+        height: 15px;
+        padding: 0 5px;
+        border-radius: 999px;
+        font-size: 9.5px;
+        font-weight: 700;
+        line-height: 1;
+        border: 1px solid var(--agy-pc-border-soft);
+        background: var(--agy-pc-surface);
+        color: var(--agy-pc-text-muted);
+        flex-shrink: 0;
+        transition: opacity 110ms ease, border-color 120ms ease, color 120ms ease;
+      }
+
+      #${DRAWER_ID} .agy-pc-side-badge.is-visible {
+        display: inline-flex;
+      }
+
+      #${DRAWER_ID} .agy-pc-side-badge.is-target {
+        border-color: rgba(139, 181, 197, 0.55);
+        color: var(--agy-pc-accent);
+      }
+
+      #${DRAWER_ID} .agy-pc-card:hover .agy-pc-side-badge,
+      #${DRAWER_ID} .agy-pc-card.is-focused .agy-pc-side-badge {
+        opacity: 0;
       }
 
       #${DRAWER_ID} .agy-pc-time {
@@ -1710,6 +2082,43 @@
         box-shadow: 0 8px 20px rgba(45, 53, 59, 0.18);
       }
     `;
+    style.textContent = style.textContent.replaceAll(`#${TABS_ID}`, `:is(#${TABS_ID}, #${RIGHT_TABS_ID})`);
+    style.textContent += `
+      .monaco-workbench .part.editor .tabs-container > .tab.agy-pc-hidden-codex-tab {
+        display: none !important;
+      }
+      .part.editor .editor-group-container.agy-pc-right-codex-active > .title
+        .tabs-and-actions-container > .monaco-scrollable-element {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+      #${RIGHT_TABS_ID} .agy-pc-rtab-back {
+        width: 24px; height: 24px; padding: 0; border-radius: 999px;
+        border: 1px solid var(--agy-pc-glass-border); background: var(--agy-pc-surface);
+        color: var(--agy-pc-text-muted); display: inline-flex; align-items: center;
+        justify-content: center; cursor: pointer; flex-shrink: 0;
+      }
+      #${RIGHT_TABS_ID} .agy-pc-rtab-back:hover {
+        background: var(--agy-pc-hover); color: var(--agy-pc-text);
+      }
+      #${RIGHT_TABS_ID} .agy-pc-rtab-divider {
+        width: 1px; height: 14px; background: var(--agy-pc-border-soft); flex-shrink: 0;
+      }
+      #${RIGHT_TABS_ID} .agy-pc-ltab-scroll { flex: 1 1 auto; }
+      #${DRAWER_ID} .agy-pc-section-head { display: flex; align-items: center; flex-shrink: 0; }
+      #${DRAWER_ID} .agy-pc-section-head > .agy-pc-pane-head { flex: 1 1 auto; min-width: 0; }
+      #${DRAWER_ID} .agy-pc-section-add {
+        width: 22px; height: 22px; margin-right: 8px; padding: 0; border: 0;
+        border-radius: 5px; background: transparent; color: var(--agy-pc-text-muted);
+        display: none; align-items: center; justify-content: center; cursor: pointer;
+      }
+      #${DRAWER_ID}.is-dual-brain .agy-pc-section-add { display: inline-flex; }
+      #${DRAWER_ID} .agy-pc-section-add:hover { background: var(--agy-pc-hover); color: var(--agy-pc-text); }
+      #${DRAWER_ID} .agy-pc-codex-section { display: none; flex: 1 1 0; min-height: 0; flex-direction: column; }
+      #${DRAWER_ID}.is-dual-brain .agy-pc-codex-section { display: flex; }
+      #${DRAWER_ID}.is-dual-brain #agy-pc-main-body { flex: 1 1 0; }
+    `;
     document.head.appendChild(style);
   }
 
@@ -1754,11 +2163,39 @@
 
   function clearCodexDraft() {
     codexDraftPending = false;
+    codexDraftTarget = null;
     codexDraftKnownIds.clear();
   }
 
-  function updateCodexDraft(data, tabs) {
+  function clearGeminiDraft() {
+    geminiDraftPending = false;
+    geminiDraftKnownIds.clear();
+  }
+
+  function updateGeminiDraft(data, tabs) {
+    if (!geminiDraftPending) return;
+    const index = tabs.findIndex(tab => tab.id === GEMINI_DRAFT_TAB_ID);
+    if (index < 0) {
+      clearGeminiDraft();
+      return;
+    }
+    const conv = data.projectConversations.find(item => !geminiDraftKnownIds.has(item.id)) ||
+      (data.activeId && !geminiDraftKnownIds.has(data.activeId) ? getConversationById(data.activeId, 'gemini') : null);
+    if (!conv) return;
+    const duplicateIndex = tabs.findIndex(tab => tab.id === conv.id);
+    tabs[index] = { id: conv.id, title: conv.displayTitle };
+    if (duplicateIndex >= 0) tabs.splice(duplicateIndex, 1);
+    data.activeId = conv.id;
+    const draftEl = document.querySelector(`#${TABS_ID} .agy-pc-ltab[data-tab-id="${GEMINI_DRAFT_TAB_ID}"]`);
+    if (draftEl && duplicateIndex < 0) draftEl.dataset.tabId = conv.id;
+    clearGeminiDraft();
+    saveLeftTabsForWorkspace('gemini');
+  }
+
+  function updateCodexDraft(data) {
     if (!codexDraftPending) return;
+    const targetSide = codexDraftTarget || 'left';
+    const tabs = getCodexTabs(targetSide);
     const index = tabs.findIndex(tab => tab.id === CODEX_DRAFT_TAB_ID);
     if (index < 0) {
       clearCodexDraft();
@@ -1769,12 +2206,21 @@
     const duplicateIndex = tabs.findIndex(tab => tab.id === conv.id);
     tabs[index] = { id: conv.id, title: conv.displayTitle };
     if (duplicateIndex >= 0) tabs.splice(duplicateIndex, 1);
+    if (targetSide === 'right') {
+      data.rightActiveId = conv.id;
+    } else {
+      data.leftActiveId = conv.id;
+    }
     data.activeId = conv.id;
-    saveActiveCodexId(conv.id);
+    saveActiveCodexId(conv.id, targetSide);
     const draftEl = document.querySelector(`#${TABS_ID} .agy-pc-ltab[data-tab-id="${CODEX_DRAFT_TAB_ID}"]`);
     if (draftEl && duplicateIndex < 0) draftEl.dataset.tabId = conv.id;
+    const rightDraftEl = document.querySelector(`#${RIGHT_TABS_ID} .agy-pc-ltab[data-tab-id="${CODEX_DRAFT_TAB_ID}"]`);
+    if (rightDraftEl && duplicateIndex < 0) rightDraftEl.dataset.tabId = conv.id;
     clearCodexDraft();
-    saveLeftTabsForWorkspace('codex');
+    dedupeCodexSideTabs(targetSide);
+    saveLeftTabsForWorkspace('codex', 'both');
+    void bridgePostAction({ type: 'bindActive', provider: 'codex', target: targetSide, id: conv.id });
   }
 
   function updateProviderSnapshot(provider, snapshot) {
@@ -1784,52 +2230,132 @@
     const previousSequence = manualSeqByProvider[provider];
     const workspaceChanged = previous.workspaceKey !== snapshot.workspaceKey;
     const activeId = snapshot.activeId || snapshot.projectConversations.find(c => !c.archived)?.id || '';
-    const data = { ...snapshot, activeId };
+    const data = { ...emptyData, ...snapshot, activeId };
     dataByProvider[provider] = data;
     const firstCodexDraft = provider === 'codex' && previousSequence === -1 && codexDraftPending;
     if (workspaceChanged || previousSequence === -1) loadLeftTabsForWorkspace(provider);
 
     if (provider === 'codex') {
+      const hasCodexConv = id => !!id && (id === CODEX_DRAFT_TAB_ID || !!getConversationById(id, 'codex'));
       if (firstCodexDraft) {
         const ids = [...data.projectConversations, ...data.otherConversations].map(conv => conv.id);
         codexDraftKnownIds = new Set(ids);
-        getProviderTabs(provider).push({ id: CODEX_DRAFT_TAB_ID, title: '新對話', isDraft: true });
+        getCodexTabs(codexDraftTarget || 'left').push({ id: CODEX_DRAFT_TAB_ID, title: '新對話', isDraft: true });
+        if (codexDraftTarget === 'right') {
+          data.rightActiveId = CODEX_DRAFT_TAB_ID;
+          data.leftActiveId = previous.leftActiveId || '';
+        } else {
+          data.leftActiveId = CODEX_DRAFT_TAB_ID;
+          data.rightActiveId = previous.rightActiveId || '';
+        }
         data.activeId = CODEX_DRAFT_TAB_ID;
       } else if (workspaceChanged) {
         cancelCodexAutoRestore();
-        codexAutoRestored = false;
+        cancelRightCodexAutoRestore();
+        codexLeftUserActed = false;
+        codexRightUserActed = false;
+        codexLeftColdConfirmDoneWorkspace = '';
+        codexRightRestoredWorkspace = '';
         codexDraftRequest = null;
         clearCodexDraft();
-      } else if (sequence === previousSequence && previous.activeId &&
-          (previous.activeId === CODEX_DRAFT_TAB_ID || getConversationById(previous.activeId, provider))) {
-        data.activeId = previous.activeId;
+      } else {
+        const prevLeftSeq = Number(previous.leftOpenSeq) || 0;
+        const nextLeftSeq = Number(snapshot.leftOpenSeq) || 0;
+        const prevRightSeq = Number(previous.rightOpenSeq) || 0;
+        const nextRightSeq = Number(snapshot.rightOpenSeq) || 0;
+
+        if (codexDraftPending && codexDraftTarget === 'left') {
+          data.leftActiveId = CODEX_DRAFT_TAB_ID;
+        } else if (nextLeftSeq > prevLeftSeq) {
+          data.leftActiveId = snapshot.leftActiveId || '';
+        } else if (previous.leftActiveId && hasCodexConv(previous.leftActiveId)) {
+          data.leftActiveId = previous.leftActiveId;
+        } else {
+          data.leftActiveId = snapshot.leftActiveId || '';
+        }
+
+        if (snapshot.rightTabThreadId) {
+          data.rightActiveId = snapshot.rightTabThreadId;
+        } else if (codexDraftPending && codexDraftTarget === 'right') {
+          data.rightActiveId = CODEX_DRAFT_TAB_ID;
+        } else if (nextRightSeq > prevRightSeq) {
+          data.rightActiveId = snapshot.rightActiveId || '';
+        } else if (previous.rightActiveId && hasCodexConv(previous.rightActiveId)) {
+          data.rightActiveId = previous.rightActiveId;
+        } else {
+          data.rightActiveId = snapshot.rightActiveId || '';
+        }
+
+        if (sequence === previousSequence && previous.activeId &&
+            (previous.activeId === CODEX_DRAFT_TAB_ID || getConversationById(previous.activeId, provider))) {
+          data.activeId = previous.activeId;
+        }
+      }
+    } else if (provider === 'gemini') {
+      if (workspaceChanged) {
+        geminiDraftRequest = null;
+        clearGeminiDraft();
+      } else if (geminiDraftPending) {
+        const hasNewConv = data.projectConversations.some(item => !geminiDraftKnownIds.has(item.id)) ||
+          (!!snapshot.activeId && !geminiDraftKnownIds.has(snapshot.activeId));
+        if (!hasNewConv && previous.activeId === GEMINI_DRAFT_TAB_ID) {
+          data.activeId = GEMINI_DRAFT_TAB_ID;
+        }
       }
     }
     manualSeqByProvider[provider] = sequence;
-    const tabs = getProviderTabs(provider);
     if (provider === 'codex') {
       const promoted = Number(snapshot.promotedSeq) || 0;
       if (promoted !== lastCodexPromotedSeq && snapshot.promotedId) {
-        ensureTabInList(snapshot.promotedId, false, provider);
+        ensureTabInList(snapshot.promotedId, false, 'codex', '', 'left');
       }
       lastCodexPromotedSeq = promoted;
-      updateCodexDraft(data, tabs);
-      if (sequence > previousSequence && sequence > 0) saveActiveCodexId(data.activeId);
+      updateCodexDraft(data);
+      if (data.leftActiveId && data.leftActiveId !== CODEX_DRAFT_TAB_ID &&
+          (workspaceChanged || data.leftOpenSeq !== previous.leftOpenSeq)) {
+        saveActiveCodexId(data.leftActiveId, 'left');
+      }
+      if (data.rightActiveId && data.rightActiveId !== CODEX_DRAFT_TAB_ID &&
+          (workspaceChanged || data.rightTabThreadId || data.rightOpenSeq !== previous.rightOpenSeq)) {
+        saveActiveCodexId(data.rightActiveId, 'right');
+      }
+      if (data.leftActiveId && data.leftActiveId !== CODEX_DRAFT_TAB_ID &&
+          (!getCodexTabs('left').length || data.leftOpenSeq !== previous.leftOpenSeq)) {
+        ensureTabInList(data.leftActiveId, true, 'codex', previous.leftActiveId, 'left');
+      }
+      if (data.rightActiveId && data.rightActiveId !== CODEX_DRAFT_TAB_ID &&
+          (!getCodexTabs('right').length || data.rightOpenSeq !== previous.rightOpenSeq || snapshot.rightTabThreadId !== previous.rightTabThreadId)) {
+        ensureTabInList(data.rightActiveId, true, 'codex', previous.rightActiveId, 'right');
+      }
+      dedupeCodexSideTabs(data.rightOpenSeq > (Number(previous.rightOpenSeq) || 0) || snapshot.rightTabThreadId !== previous.rightTabThreadId ? 'right' : 'left');
+      let codexTitlesChanged = false;
+      for (const tab of [...codexTabsBySide.left, ...codexTabsBySide.right]) {
+        const title = getConversationById(tab.id, 'codex')?.displayTitle;
+        if (title && tab.title !== title) {
+          tab.title = title;
+          codexTitlesChanged = true;
+        }
+      }
+      if (codexTitlesChanged) saveLeftTabsForWorkspace('codex', 'both');
+      return;
     }
-    if (data.activeId && data.activeId !== CODEX_DRAFT_TAB_ID &&
+
+    const tabs = getProviderTabs('gemini');
+    updateGeminiDraft(data, tabs);
+    if (data.activeId && data.activeId !== GEMINI_DRAFT_TAB_ID &&
         (!tabs.length || (previousSequence !== -1 && sequence !== previousSequence))) {
-      ensureTabInList(data.activeId, true, provider, previous.activeId);
+      ensureTabInList(data.activeId, true, 'gemini', previous.activeId);
     }
 
     let titlesChanged = false;
     for (const tab of tabs) {
-      const title = getConversationById(tab.id, provider)?.displayTitle;
+      const title = getConversationById(tab.id, 'gemini')?.displayTitle;
       if (title && tab.title !== title) {
         tab.title = title;
         titlesChanged = true;
       }
     }
-    if (titlesChanged) saveLeftTabsForWorkspace(provider);
+    if (titlesChanged) saveLeftTabsForWorkspace('gemini');
   }
 
   function applyIncomingState(nextState) {
@@ -1840,8 +2366,10 @@
     updateProviderSnapshot('codex', codex);
     uiState.hasLoadedOnce = true;
     scheduleCodexAutoRestore();
+    scheduleRightCodexAutoRestore();
 
     renderLeftTabs();
+    renderRightTabs();
     if (uiState.isOpen) renderDrawer();
     emitStateChange();
   }
@@ -1877,9 +2405,17 @@
     const { port, token } = uiState.bridge;
     if (!port || !token) return null;
     const provider = payload.provider || activeProvider || 'gemini';
-    if (provider === 'codex' && payload.type === 'open') {
-      cancelCodexAutoRestore();
-      codexAutoRestored = true;
+    const opensLeftCodex = provider === 'codex' && payload.target !== 'right' &&
+      (payload.type === 'open' || payload.type === 'newConversation');
+    const opensRightCodex = provider === 'codex' && payload.target === 'right' &&
+      (payload.type === 'open' || payload.type === 'newConversation');
+    if (opensLeftCodex) {
+      if (!payload.autoRestore) cancelCodexAutoRestore();
+      codexLeftActionsInFlight += 1;
+    }
+    if (opensRightCodex) {
+      if (!payload.autoRestore) cancelRightCodexAutoRestore();
+      codexRightActionsInFlight += 1;
     }
     try {
       const res = await fetch(`http://127.0.0.1:${port}/action`, {
@@ -1888,7 +2424,7 @@
           'Content-Type': 'application/json',
           'X-Agy-Token': token
         },
-        body: JSON.stringify({ ...payload, provider })
+        body: JSON.stringify({ ...payload, provider, leftPanelMode: getCurrentLeftPanelMode() })
       });
       const json = await res.json();
       if (!res.ok) {
@@ -1898,8 +2434,15 @@
       if (json && json.ok && json.state) {
         applyIncomingState(json.state);
       }
+      if (json?.notice) {
+        showToast(json.notice);
+      }
       return json;
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (opensLeftCodex) codexLeftActionsInFlight -= 1;
+      if (opensRightCodex) codexRightActionsInFlight -= 1;
+    }
     return null;
   }
 
@@ -2047,13 +2590,14 @@
     });
   }
 
-  function ensureTabInList(id, replaceActive, provider = activeProvider || 'gemini', previousId = getProviderData(provider).activeId) {
-    const tabs = getProviderTabs(provider);
+  function ensureTabInList(id, replaceActive, provider = activeProvider || 'gemini', previousId = getProviderData(provider).activeId, side = 'left') {
+    const targetSide = side === 'right' ? 'right' : 'left';
+    const tabs = getProviderTabs(provider, targetSide);
     const title = getConversationById(id, provider)?.displayTitle || id.slice(0, 8);
     const existing = tabs.find(tab => tab.id === id);
     if (existing) {
       existing.title = title;
-    } else if (!replaceActive || previousId === CODEX_DRAFT_TAB_ID) {
+    } else if (!replaceActive || previousId === CODEX_DRAFT_TAB_ID || previousId === GEMINI_DRAFT_TAB_ID) {
       tabs.push({ id, title });
     } else if (tabs.length <= 1) {
       tabs.splice(0, tabs.length, { id, title });
@@ -2062,110 +2606,314 @@
       if (previousIndex >= 0) tabs[previousIndex] = { id, title };
       else if (provider === 'codex') tabs.push({ id, title });
     }
-    saveLeftTabsForWorkspace(provider);
+    if (provider === 'codex') {
+      dedupeCodexSideTabs(targetSide);
+      saveLeftTabsForWorkspace('codex', 'both');
+    } else {
+      saveLeftTabsForWorkspace(provider);
+    }
   }
 
-  async function startNewConversation() {
-    if (activeProvider !== 'codex') return bridgePostAction({ type: 'newConversation' });
-    if (codexDraftRequest) return codexDraftRequest;
-
-    cancelCodexAutoRestore();
-    codexAutoRestored = true;
-    const data = getProviderData('codex');
-    const tabs = getProviderTabs('codex');
+  async function startNewGeminiConversation() {
+    if (geminiDraftRequest) return geminiDraftRequest;
+    const data = getProviderData('gemini');
+    const tabs = getProviderTabs('gemini');
     const oldActiveId = data.activeId;
-    const hadDraft = codexDraftPending;
+    const hadDraft = geminiDraftPending;
     if (!hadDraft) {
-      codexDraftKnownIds = new Set(
+      geminiDraftKnownIds = new Set(
         [...data.projectConversations, ...data.otherConversations].map(conv => conv.id)
       );
-      codexDraftPending = true;
-      tabs.push({ id: CODEX_DRAFT_TAB_ID, title: '新對話', isDraft: true });
+      geminiDraftPending = true;
+      if (!tabs.some(tab => tab.id === GEMINI_DRAFT_TAB_ID)) {
+        tabs.push({ id: GEMINI_DRAFT_TAB_ID, title: '新對話', isDraft: true });
+      }
     }
 
-    data.activeId = CODEX_DRAFT_TAB_ID;
+    data.activeId = GEMINI_DRAFT_TAB_ID;
     renderLeftTabs();
     if (uiState.isOpen) renderDrawer();
 
-    const request = bridgePostAction({ type: 'newConversation', provider: 'codex' });
-    codexDraftRequest = request;
+    const request = bridgePostAction({ type: 'newConversation', provider: 'gemini' });
+    geminiDraftRequest = request;
     const result = await request;
-    if (codexDraftRequest !== request) return result;
-    codexDraftRequest = null;
-    if (!result?.ok && !hadDraft && codexDraftPending) {
-      const current = getProviderData('codex');
-      clearCodexDraft();
-      leftTabsByProvider.codex = getProviderTabs('codex').filter(tab => !tab.isDraft);
-      if (current.activeId === CODEX_DRAFT_TAB_ID) current.activeId = oldActiveId;
+    if (geminiDraftRequest !== request) return result;
+    geminiDraftRequest = null;
+    if (!result?.ok && !hadDraft && geminiDraftPending) {
+      const current = getProviderData('gemini');
+      clearGeminiDraft();
+      leftTabsByProvider.gemini = getProviderTabs('gemini').filter(tab => !tab.isDraft);
+      if (current.activeId === GEMINI_DRAFT_TAB_ID) current.activeId = oldActiveId;
       renderLeftTabs();
       if (uiState.isOpen) renderDrawer();
     }
     return result;
   }
 
+  async function startNewConversation(target = 'left', forcedProvider = null) {
+    target = target === 'right' ? 'right' : 'left';
+    const provider = forcedProvider || (target === 'right' ? 'codex' : (activeProvider === 'codex' ? 'codex' : 'gemini'));
+    if (provider === 'gemini') return startNewGeminiConversation();
+    if (codexDraftRequest) return codexDraftRequest;
+
+    if (target === 'right') {
+      codexRightUserActed = true;
+      cancelRightCodexAutoRestore();
+    } else {
+      codexLeftUserActed = true;
+      cancelCodexAutoRestore();
+    }
+
+    const data = getProviderData('codex');
+    const oldSideActiveId = target === 'right' ? data.rightActiveId : data.leftActiveId;
+    const oldActiveId = data.activeId;
+    const hadDraft = codexDraftPending;
+    const previousDraftTarget = codexDraftTarget;
+    if (!hadDraft) {
+      codexDraftKnownIds = new Set(
+        [...data.projectConversations, ...data.otherConversations].map(conv => conv.id)
+      );
+      codexDraftPending = true;
+    }
+    if (previousDraftTarget && previousDraftTarget !== target) {
+      setCodexTabs(previousDraftTarget, getCodexTabs(previousDraftTarget).filter(tab => !tab.isDraft && tab.id !== CODEX_DRAFT_TAB_ID));
+    }
+    const targetTabs = getCodexTabs(target);
+    if (!targetTabs.some(tab => tab.id === CODEX_DRAFT_TAB_ID)) {
+      targetTabs.push({ id: CODEX_DRAFT_TAB_ID, title: '新對話', isDraft: true });
+    }
+    codexDraftTarget = target;
+
+    if (target === 'right') {
+      data.rightActiveId = CODEX_DRAFT_TAB_ID;
+    } else {
+      data.leftActiveId = CODEX_DRAFT_TAB_ID;
+    }
+    data.activeId = CODEX_DRAFT_TAB_ID;
+    dedupeCodexSideTabs(target);
+    renderLeftTabs();
+    renderRightTabs();
+    if (uiState.isOpen) renderDrawer();
+
+    const request = bridgePostAction({ type: 'newConversation', provider: 'codex', target });
+    codexDraftRequest = request;
+    const result = await request;
+    if (codexDraftRequest !== request) return result;
+    codexDraftRequest = null;
+    if (!result?.ok && hadDraft) codexDraftTarget = previousDraftTarget;
+    if (!result?.ok && !hadDraft && codexDraftPending) {
+      const current = getProviderData('codex');
+      clearCodexDraft();
+      setCodexTabs(target, getCodexTabs(target).filter(tab => !tab.isDraft && tab.id !== CODEX_DRAFT_TAB_ID));
+      if (target === 'right' && current.rightActiveId === CODEX_DRAFT_TAB_ID) current.rightActiveId = oldSideActiveId;
+      if (target === 'left' && current.leftActiveId === CODEX_DRAFT_TAB_ID) current.leftActiveId = oldSideActiveId;
+      if (current.activeId === CODEX_DRAFT_TAB_ID) current.activeId = oldActiveId;
+      renderLeftTabs();
+      renderRightTabs();
+      if (uiState.isOpen) renderDrawer();
+    }
+    return result;
+  }
+
+  async function openRightCodexTab(id) {
+    if (!id) return;
+    codexRightUserActed = true;
+    cancelRightCodexAutoRestore();
+    const data = getProviderData('codex');
+    const prevRightId = getCodexActiveId('right');
+    ensureTabInList(id, true, 'codex', prevRightId, 'right');
+    data.rightActiveId = id;
+    data.activeId = id;
+    renderRightTabs();
+    renderLeftTabs();
+    if (uiState.isOpen) renderDrawer();
+    await bridgePostAction({
+      type: 'open',
+      provider: 'codex',
+      target: 'right',
+      id,
+      preferredAltIds: getCodexPreferredAltIds(id, 'left')
+    });
+  }
+
+  async function closeRightTabById(id) {
+    const tabs = getCodexTabs('right');
+    const index = tabs.findIndex(tab => tab.id === id);
+    if (index < 0) return;
+    tabs.splice(index, 1);
+    if (id === CODEX_DRAFT_TAB_ID) clearCodexDraft();
+    saveLeftTabsForWorkspace('codex', 'both');
+    const data = getProviderData('codex');
+    if (tabs.length === 0) {
+      codexRightUserActed = true;
+      cancelRightCodexAutoRestore();
+      data.rightActiveId = '';
+      await startNewConversation('right');
+      return;
+    }
+    if (getCodexActiveId('right') === id) {
+      const occupiedLeft = getOtherSideCodexId('right');
+      const candidates = [tabs[index], tabs[index - 1], ...tabs.slice().reverse()].filter(Boolean);
+      const adjacent = candidates.find(t => t.id !== occupiedLeft) || candidates[0];
+      data.rightActiveId = adjacent?.id || '';
+      if (adjacent?.id === CODEX_DRAFT_TAB_ID) void startNewConversation('right');
+      else if (adjacent) void openRightCodexTab(adjacent.id);
+    }
+    renderRightTabs();
+    renderLeftTabs();
+    if (uiState.isOpen) renderDrawer();
+  }
+
   async function closeLeftTabById(tabId) {
-    if (activeProvider === 'codex' && tabId === CODEX_DRAFT_TAB_ID) {
+    if ((activeProvider === 'codex' && tabId === CODEX_DRAFT_TAB_ID) ||
+        (activeProvider === 'gemini' && tabId === GEMINI_DRAFT_TAB_ID)) {
+      const provider = activeProvider;
       const index = uiState.leftTabs.findIndex(tab => tab.id === tabId);
       if (index < 0) return;
       uiState.leftTabs.splice(index, 1);
-      clearCodexDraft();
-      saveLeftTabsForWorkspace('codex');
-      if (uiState.data.activeId === tabId) {
-        const adjacent = uiState.leftTabs[index] || uiState.leftTabs[index - 1];
-        uiState.data.activeId = adjacent?.id || '';
-        if (adjacent) void bridgePostAction({ type: 'open', id: adjacent.id, provider: 'codex' });
+      if (provider === 'codex') clearCodexDraft();
+      else clearGeminiDraft();
+      saveLeftTabsForWorkspace(provider, 'both');
+      if (uiState.leftTabs.length === 0) {
+        if (provider === 'codex') {
+          codexLeftUserActed = true;
+          cancelCodexAutoRestore();
+          uiState.data.leftActiveId = '';
+        } else {
+          uiState.data.activeId = '';
+        }
+        await startNewConversation('left', provider);
+        return;
+      }
+      const curLeftActive = provider === 'codex' ? getCodexActiveId('left') : uiState.data.activeId;
+      if (curLeftActive === tabId) {
+        const occupiedRight = provider === 'codex' ? getOtherSideCodexId('left') : '';
+        const candidates = [uiState.leftTabs[index], uiState.leftTabs[index - 1], ...uiState.leftTabs.slice().reverse()].filter(Boolean);
+        const adjacent = candidates.find(t => t.id !== occupiedRight) || candidates[0];
+        if (provider === 'codex') uiState.data.leftActiveId = adjacent?.id || '';
+        else uiState.data.activeId = adjacent?.id || '';
+        if (adjacent) {
+          void bridgePostAction({
+            type: 'open',
+            id: adjacent.id,
+            provider,
+            target: 'left',
+            preferredAltIds: provider === 'codex' ? getCodexPreferredAltIds(adjacent.id, 'right') : []
+          });
+        }
       }
       renderLeftTabs();
+      renderRightTabs();
       if (uiState.isOpen) renderDrawer();
       return;
     }
+    const provider = activeProvider || 'gemini';
+    const curLeftActive = provider === 'codex' ? getCodexActiveId('left') : uiState.data.activeId;
     uiState.leftTabs = uiState.leftTabs.filter((t) => t.id !== tabId);
-    saveLeftTabsForWorkspace();
-    if (uiState.data.activeId === tabId && uiState.leftTabs.length > 0) {
-      const nextId = uiState.leftTabs[uiState.leftTabs.length - 1].id;
-      uiState.data.activeId = nextId;
+    saveLeftTabsForWorkspace(provider, 'both');
+    if (uiState.leftTabs.length === 0) {
+      if (provider === 'codex') {
+        codexLeftUserActed = true;
+        cancelCodexAutoRestore();
+        uiState.data.leftActiveId = '';
+      } else {
+        uiState.data.activeId = '';
+      }
+      await startNewConversation('left', provider);
+      return;
+    }
+    if (curLeftActive === tabId && uiState.leftTabs.length > 0) {
+      const occupiedRight = provider === 'codex' ? getOtherSideCodexId('left') : '';
+      const nextTab = uiState.leftTabs.slice().reverse().find(t => t.id !== occupiedRight) || uiState.leftTabs[uiState.leftTabs.length - 1];
+      const nextId = nextTab.id;
+      if (provider === 'codex') {
+        codexLeftUserActed = true;
+        cancelCodexAutoRestore();
+        uiState.data.leftActiveId = nextId;
+      } else {
+        uiState.data.activeId = nextId;
+      }
       renderLeftTabs();
-      if (nextId === CODEX_DRAFT_TAB_ID) await startNewConversation();
-      else await bridgePostAction({ type: 'open', id: nextId });
+      renderRightTabs();
+      if (nextId === CODEX_DRAFT_TAB_ID || nextId === GEMINI_DRAFT_TAB_ID) await startNewConversation('left');
+      else {
+        await bridgePostAction({
+          type: 'open',
+          id: nextId,
+          provider,
+          target: 'left',
+          preferredAltIds: provider === 'codex' ? getCodexPreferredAltIds(nextId, 'right') : []
+        });
+      }
       return;
     }
     renderLeftTabs();
+    renderRightTabs();
   }
 
-  async function openConversationWithMode(id, mode) {
-    const conv = getConversationById(id);
+  async function openConversationWithMode(id, mode, provider = activeProvider, target = 'left') {
+    const conv = getConversationById(id, provider);
     const title = (conv && conv.displayTitle) || id.slice(0, 8);
 
     if (mode === 'right-tab') {
-      if (await bridgePostAction({ type: 'openReader', id })) {
+      if (await bridgePostAction({ type: 'openReader', id, provider })) {
         showToast(`已於右側開啟對照頁：${title}`);
       }
       return;
     }
 
+    if (provider === 'codex' && target === 'right') {
+      ensureTabInList(id, mode !== 'left-tab', 'codex', getCodexActiveId('right'), 'right');
+      await openRightCodexTab(id);
+      return;
+    }
+
+    const isCodexLeft = provider === 'codex';
+    if (isCodexLeft) {
+      codexLeftUserActed = true;
+      cancelCodexAutoRestore();
+    }
+    const prevLeftActive = isCodexLeft ? getCodexActiveId('left') : uiState.data.activeId;
+
     if (mode === 'left-tab') {
-      if (uiState.leftTabs.length === 0 && uiState.data.activeId && uiState.data.activeId !== id) {
-        const curConv = getConversationById(uiState.data.activeId);
-        uiState.leftTabs.push({
-          id: uiState.data.activeId,
-          title: (curConv && curConv.displayTitle) || uiState.data.activeId.slice(0, 8)
+      if (getProviderTabs(provider, 'left').length === 0 && prevLeftActive && prevLeftActive !== id) {
+        const curConv = getConversationById(prevLeftActive, provider);
+        getProviderTabs(provider, 'left').push({
+          id: prevLeftActive,
+          title: (curConv && curConv.displayTitle) || prevLeftActive.slice(0, 8)
         });
       }
-      ensureTabInList(id, false);
-      uiState.data.activeId = id;
+      ensureTabInList(id, false, provider, prevLeftActive, 'left');
+      if (isCodexLeft) getProviderData('codex').leftActiveId = id;
+      else uiState.data.activeId = id;
       renderLeftTabs();
+      renderRightTabs();
       if (uiState.isOpen) renderDrawer();
-      if (await bridgePostAction({ type: 'open', id })) {
+      if (await bridgePostAction({
+        type: 'open',
+        id,
+        provider,
+        target: 'left',
+        preferredAltIds: isCodexLeft ? getCodexPreferredAltIds(id, 'right') : []
+      })) {
         showToast(`已新增左側分頁：${title}`);
       }
       return;
     }
 
-    ensureTabInList(id, true);
-    uiState.data.activeId = id;
+    ensureTabInList(id, true, provider, prevLeftActive, 'left');
+    if (isCodexLeft) getProviderData('codex').leftActiveId = id;
+    else uiState.data.activeId = id;
     renderLeftTabs();
+    renderRightTabs();
     if (uiState.isOpen) renderDrawer();
-    await bridgePostAction({ type: 'open', id });
+    await bridgePostAction({
+      type: 'open',
+      id,
+      provider,
+      target: 'left',
+      preferredAltIds: isCodexLeft ? getCodexPreferredAltIds(id, 'right') : []
+    });
   }
 
   function getAuxActiveProvider() {
@@ -2203,7 +2951,7 @@
 
   function scrollActiveLeftTabIntoView(scrollEl) {
     if (!scrollEl) return;
-    const activeId = uiState.data.activeId || '';
+    const activeId = activeProvider === 'codex' ? getCodexActiveId('left') : (uiState.data.activeId || '');
     if (!activeId || activeId === lastScrolledActiveTabId) return;
     const activeEl = scrollEl.querySelector('.agy-pc-ltab.is-active');
     if (!(activeEl instanceof HTMLElement)) return;
@@ -2414,14 +3162,207 @@
     return bar;
   }
 
+  function updateRightTabsFade(scrollEl) {
+    if (!scrollEl) return;
+    const max = Math.max(0, scrollEl.scrollWidth - scrollEl.clientWidth);
+    scrollEl.classList.toggle('is-overflow-left', max > 2 && scrollEl.scrollLeft > 2);
+    scrollEl.classList.toggle('is-overflow-right', max > 2 && scrollEl.scrollLeft < max - 2);
+    const bar = document.getElementById(RIGHT_TABS_ID);
+    if (bar) bar.classList.toggle('is-tabs-overflow', max > 2);
+  }
+
+  function ensureRightTabsBar() {
+    let bar = document.getElementById(RIGHT_TABS_ID);
+    if (bar) return bar;
+    bar = document.createElement('div');
+    bar.id = RIGHT_TABS_ID;
+
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'agy-pc-rtab-back';
+    back.title = '切回程式碼分頁';
+    back.setAttribute('aria-label', back.title);
+    back.appendChild(createCodicon('arrow-left'));
+    back.addEventListener('click', () => triggerStatusBridge('local.antigravity-custom.bridgeSplitRightCode'));
+    bar.appendChild(back);
+
+    const divider = document.createElement('span');
+    divider.className = 'agy-pc-rtab-divider';
+    divider.setAttribute('aria-hidden', 'true');
+    bar.appendChild(divider);
+
+    const scroll = document.createElement('div');
+    scroll.className = 'agy-pc-ltab-scroll';
+    scroll.addEventListener('scroll', () => updateRightTabsFade(scroll), { passive: true });
+    scroll.addEventListener('wheel', (event) => {
+      if (scroll.scrollWidth <= scroll.clientWidth || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      scroll.scrollLeft += event.deltaY;
+      event.preventDefault();
+    }, { passive: false });
+    bar.appendChild(scroll);
+
+    const tail = document.createElement('div');
+    tail.className = 'agy-pc-ltab-tail';
+    const overflow = document.createElement('button');
+    overflow.type = 'button';
+    overflow.className = 'agy-pc-ltab-overflow-btn';
+    overflow.title = '總覽與管理 Codex 分頁';
+    const count = document.createElement('span');
+    count.className = 'agy-pc-ltab-count';
+    overflow.append(count, createCodicon('chevron-down'));
+    overflow.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleTabsMenu('right');
+    });
+    tail.appendChild(overflow);
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'agy-pc-ltab-add';
+    add.title = '開新右側 Codex 對話';
+    add.appendChild(createCodicon('add'));
+    add.addEventListener('click', () => startNewConversation('right'));
+    tail.appendChild(add);
+    bar.appendChild(tail);
+    document.body.appendChild(bar);
+    return bar;
+  }
+
+  function findRightCodexTitle() {
+    const groups = [...document.querySelectorAll('.part.editor .editor-group-container')];
+    const active = groups.find(group => group.classList.contains('active') &&
+      group.querySelector('.tabs-container > .tab.active'));
+    const codex = active || groups.find(group =>
+      /codex|chatgpt/i.test(group.querySelector('.tabs-container > .tab.active')?.textContent || ''));
+    return codex?.querySelector(':scope > .title') || null;
+  }
+
+  function syncHiddenCodexEditorTabs() {
+    const tabs = document.querySelectorAll('.part.editor .tabs-container > .tab');
+    for (const tab of tabs) {
+      if (!(tab instanceof HTMLElement)) continue;
+      const hasFileIcon = !!tab.querySelector('.monaco-icon-label.file-icon');
+      const resName = (tab.getAttribute('data-resource-name') || '').trim();
+      const aria = (tab.getAttribute('aria-label') || '').trim();
+      const isCodexEditorTab = !hasFileIcon && (
+        resName === 'new' ||
+        CODEX_UUID_RE.test(resName) ||
+        /^Codex(?:,|$)/i.test(aria)
+      );
+      toggleClassIfChanged(tab, 'agy-pc-hidden-codex-tab', isCodexEditorTab);
+    }
+  }
+
+  let rightTabsRaf = 0;
+  function positionRightTabsBar() {
+    if (rightTabsRaf) return;
+    rightTabsRaf = requestAnimationFrame(() => {
+      rightTabsRaf = 0;
+      syncHiddenCodexEditorTabs();
+      const bar = document.getElementById(RIGHT_TABS_ID);
+      if (!bar) return;
+      const title = rightLayout.activeRight === 'codex' ? findRightCodexTitle() : null;
+      const targetGroup = title instanceof HTMLElement ? title.closest('.editor-group-container') : null;
+      document.querySelectorAll('.part.editor .editor-group-container.agy-pc-right-codex-active')
+        .forEach((group) => {
+          if (group !== targetGroup) group.classList.remove('agy-pc-right-codex-active');
+        });
+      if (!(title instanceof HTMLElement)) {
+        toggleClassIfChanged(bar, 'is-visible', false);
+        if (uiState.tabsMenuTarget === 'right') closeTabsMenu();
+        return;
+      }
+      if (targetGroup) toggleClassIfChanged(targetGroup, 'agy-pc-right-codex-active', true);
+      const rect = title.getBoundingClientRect();
+      const actions = title.querySelector('.editor-actions');
+      const actionsWidth = actions ? actions.getBoundingClientRect().width : 0;
+      const width = Math.max(0, rect.width - actionsWidth - 18);
+      if (width < 90) {
+        toggleClassIfChanged(bar, 'is-visible', false);
+        return;
+      }
+      const nextTop = `${rect.top}px`;
+      const nextLeft = `${rect.left + 10}px`;
+      const nextWidth = `${width}px`;
+      if (bar.style.top !== nextTop) bar.style.top = nextTop;
+      if (bar.style.left !== nextLeft) bar.style.left = nextLeft;
+      if (bar.style.height !== '30px') bar.style.height = '30px';
+      if (bar.style.width !== nextWidth) bar.style.width = nextWidth;
+      toggleClassIfChanged(bar, 'is-visible', true);
+      updateRightTabsFade(bar.querySelector('.agy-pc-ltab-scroll'));
+      if (uiState.tabsMenuOpen && uiState.tabsMenuTarget === 'right') positionTabsMenu();
+    });
+  }
+
+  function renderRightTabs() {
+    const bar = ensureRightTabsBar();
+    const scroll = bar.querySelector('.agy-pc-ltab-scroll');
+    const tabs = getCodexTabs('right');
+    const existing = new Map([...scroll.children].filter(el => el.dataset.tabId).map(el => [el.dataset.tabId, el]));
+    tabs.forEach((tab, index) => {
+      let el = existing.get(tab.id);
+      if (el) existing.delete(tab.id);
+      else {
+        el = document.createElement('div');
+        el.className = 'agy-pc-ltab';
+        el.appendChild(document.createElement('span')).className = 'agy-pc-ltab-dot';
+        el.appendChild(document.createElement('span')).className = 'agy-pc-ltab-title';
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'agy-pc-ltab-close';
+        close.title = '關閉分頁';
+        close.appendChild(createCodicon('close'));
+        close.addEventListener('click', event => {
+          event.stopPropagation();
+          void closeRightTabById(el.dataset.tabId);
+        });
+        el.appendChild(close);
+        el.addEventListener('click', () => {
+          const id = el.dataset.tabId;
+          if (id === CODEX_DRAFT_TAB_ID) void startNewConversation('right');
+          else if (id) void openRightCodexTab(id);
+        });
+      }
+      el.dataset.tabId = tab.id;
+      const conv = getConversationById(tab.id, 'codex');
+      const rightActiveId = getCodexActiveId('right');
+      const isActive = tab.id === rightActiveId;
+      const baseTitle = conv?.displayTitle || tab.title || '新對話';
+      setTextIfChanged(el.querySelector('.agy-pc-ltab-title'), baseTitle);
+      setAttrIfChanged(el, 'title', baseTitle);
+      toggleClassIfChanged(el, 'is-active', isActive);
+      toggleClassIfChanged(el, 'is-other-side', false);
+      toggleClassIfChanged(el.querySelector('.agy-pc-ltab-dot'), 'is-running', !!conv?.isRunning);
+      setDisplayIfChanged(el.querySelector('.agy-pc-ltab-close'), tabs.length > 1 || !tab.isDraft ? '' : 'none');
+      if (scroll.children[index] !== el) scroll.insertBefore(el, scroll.children[index] || null);
+    });
+    for (const stale of existing.values()) stale.remove();
+    setTextIfChanged(bar.querySelector('.agy-pc-ltab-count'), String(tabs.length));
+    positionRightTabsBar();
+    if (uiState.tabsMenuOpen && uiState.tabsMenuTarget === 'right') renderTabsMenu();
+  }
+
   function closeOtherLeftTabs() {
+    if (uiState.tabsMenuTarget === 'right') {
+      const tabs = getCodexTabs('right');
+      if (tabs.length <= 1) return;
+      const keep = tabs.find(tab => tab.id === getCodexActiveId('right')) || tabs[tabs.length - 1];
+      setCodexTabs('right', keep ? [keep] : []);
+      if (!keep?.isDraft && codexDraftTarget === 'right') clearCodexDraft();
+      saveLeftTabsForWorkspace('codex', 'both');
+      closeTabsMenu();
+      renderRightTabs();
+      renderLeftTabs();
+      showToast('已關閉其他右側 Codex 分頁');
+      return;
+    }
     if (uiState.leftTabs.length <= 1) return;
     const keep =
-      uiState.leftTabs.find((t) => t.id === uiState.data.activeId) ||
+      uiState.leftTabs.find((t) => t.id === (activeProvider === 'codex' ? getCodexActiveId('left') : uiState.data.activeId)) ||
       uiState.leftTabs[uiState.leftTabs.length - 1];
     uiState.leftTabs = keep ? [keep] : [];
-    if (activeProvider === 'codex' && !keep?.isDraft) clearCodexDraft();
-    saveLeftTabsForWorkspace();
+    if (activeProvider === 'codex' && !keep?.isDraft && codexDraftTarget === 'left') clearCodexDraft();
+    if (activeProvider === 'gemini' && !keep?.isDraft) clearGeminiDraft();
+    saveLeftTabsForWorkspace(activeProvider || 'gemini', 'both');
     closeTabsMenu();
     renderLeftTabs();
     showToast('已關閉其他對話分頁');
@@ -2467,7 +3408,7 @@
 
   function positionTabsMenu() {
     const menu = document.getElementById(TABS_MENU_ID);
-    const bar = document.getElementById(TABS_ID);
+    const bar = document.getElementById(uiState.tabsMenuTarget === 'right' ? RIGHT_TABS_ID : TABS_ID);
     if (!menu || !bar) return;
     const anchor = bar.querySelector('.agy-pc-ltab-overflow-btn') || bar;
     const rect = anchor.getBoundingClientRect();
@@ -2485,29 +3426,35 @@
 
   function renderTabsMenu() {
     const menu = ensureTabsMenuElement();
+    const right = uiState.tabsMenuTarget === 'right';
+    const provider = right ? 'codex' : activeProvider;
+    const tabs = right ? getCodexTabs('right') : uiState.leftTabs;
+    const data = getProviderData(provider);
     const titleEl = menu.querySelector('.agy-pc-tmenu-title');
     if (titleEl) {
-      setTextIfChanged(titleEl, `已開啟分頁 (${uiState.leftTabs.length})`);
+      setTextIfChanged(titleEl, `已開啟分頁 (${tabs.length})`);
     }
     const clearBtn = menu.querySelector('.agy-pc-tmenu-clear');
     if (clearBtn instanceof HTMLElement) {
-      setDisplayIfChanged(clearBtn, uiState.leftTabs.length > 1 ? '' : 'none');
+      setDisplayIfChanged(clearBtn, tabs.length > 1 ? '' : 'none');
     }
 
     const list = menu.querySelector('.agy-pc-tmenu-list');
     if (!list) return;
     list.textContent = '';
 
-    const showClose = uiState.leftTabs.length > 1;
-    uiState.leftTabs.forEach((tab) => {
-      const conv = getConversationById(tab.id);
+    const showClose = tabs.length > 1;
+    const menuActiveId = provider === 'codex' ? getCodexActiveId(right ? 'right' : 'left') : data.activeId;
+    tabs.forEach((tab) => {
+      const conv = getConversationById(tab.id, provider);
       const fullTitle = (conv && conv.displayTitle) || tab.title || tab.id.slice(0, 8);
-      const isActive = tab.id === uiState.data.activeId;
+      const isActive = tab.id === menuActiveId;
       const isRunning = Boolean(conv && conv.isRunning);
 
       const row = document.createElement('div');
       row.className = 'agy-pc-tmenu-item' + (isActive ? ' is-active' : '');
       row.dataset.tabId = tab.id;
+      row.dataset.provider = provider;
       row.title = `${fullTitle}\n點擊切換 · 拖曳至對話窗可產生 @ 引用`;
 
       const dot = document.createElement('span');
@@ -2531,7 +3478,7 @@
         row.appendChild(metaEl);
       }
 
-      if (showClose) {
+      if (showClose || !tab.isDraft) {
         const closeBtn = document.createElement('button');
         closeBtn.type = 'button';
         closeBtn.draggable = false;
@@ -2540,33 +3487,52 @@
         closeBtn.appendChild(createCodicon('close'));
         closeBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          closeLeftTabById(tab.id);
+          if (right) void closeRightTabById(tab.id);
+          else void closeLeftTabById(tab.id);
         });
         row.appendChild(closeBtn);
       }
 
       row.addEventListener('click', async () => {
         closeTabsMenu();
-        if (tab.id === CODEX_DRAFT_TAB_ID) {
-          await startNewConversation();
+        if (tab.id === CODEX_DRAFT_TAB_ID || tab.id === GEMINI_DRAFT_TAB_ID) {
+          await startNewConversation(right ? 'right' : 'left');
           return;
         }
-        if (activeProvider !== 'codex' && uiState.data.activeId === tab.id) {
+        if (!right && activeProvider !== 'codex' && uiState.data.activeId === tab.id) {
           const scrollEl = document.querySelector(`#${TABS_ID} .agy-pc-ltab-scroll`);
           lastScrolledActiveTabId = '';
           scrollActiveLeftTabIntoView(scrollEl);
           return;
         }
-        uiState.data.activeId = tab.id;
-        renderLeftTabs();
-        await bridgePostAction({ type: 'open', id: tab.id });
+        if (right) await openRightCodexTab(tab.id);
+        else {
+          if (activeProvider === 'codex') {
+            codexLeftUserActed = true;
+            cancelCodexAutoRestore();
+            ensureTabInList(tab.id, true, 'codex', getCodexActiveId('left'), 'left');
+            getProviderData('codex').leftActiveId = tab.id;
+          } else {
+            uiState.data.activeId = tab.id;
+          }
+          renderLeftTabs();
+          renderRightTabs();
+          await bridgePostAction({
+            type: 'open',
+            id: tab.id,
+            provider: activeProvider,
+            target: 'left',
+            preferredAltIds: activeProvider === 'codex' ? getCodexPreferredAltIds(tab.id, 'right') : []
+          });
+        }
       });
 
       row.addEventListener('auxclick', (e) => {
-        if (e.button === 1 && uiState.leftTabs.length > 1) {
+        if (e.button === 1 && tabs.length > 1) {
           e.preventDefault();
           e.stopPropagation();
-          closeLeftTabById(tab.id);
+          if (right) void closeRightTabById(tab.id);
+          else void closeLeftTabById(tab.id);
         }
       });
 
@@ -2577,18 +3543,19 @@
         fromMenu: true
       });
 
-      row.draggable = activeProvider === 'gemini';
+      row.draggable = !right && activeProvider === 'gemini';
       list.appendChild(row);
     });
   }
 
-  function openTabsMenu() {
+  function openTabsMenu(target = 'left') {
+    uiState.tabsMenuTarget = target;
     uiState.tabsMenuOpen = true;
     const menu = ensureTabsMenuElement();
     renderTabsMenu();
     positionTabsMenu();
     menu.classList.add('is-open');
-    const btn = document.querySelector(`#${TABS_ID} .agy-pc-ltab-overflow-btn`);
+    const btn = document.querySelector(`#${target === 'right' ? RIGHT_TABS_ID : TABS_ID} .agy-pc-ltab-overflow-btn`);
     if (btn) btn.classList.add('is-open');
   }
 
@@ -2597,13 +3564,13 @@
     uiState.tabsMenuOpen = false;
     const menu = document.getElementById(TABS_MENU_ID);
     if (menu) menu.classList.remove('is-open');
-    const btn = document.querySelector(`#${TABS_ID} .agy-pc-ltab-overflow-btn`);
-    if (btn) btn.classList.remove('is-open');
+    document.querySelectorAll(`#${TABS_ID} .agy-pc-ltab-overflow-btn, #${RIGHT_TABS_ID} .agy-pc-ltab-overflow-btn`)
+      .forEach(btn => btn.classList.remove('is-open'));
   }
 
-  function toggleTabsMenu() {
-    if (uiState.tabsMenuOpen) closeTabsMenu();
-    else openTabsMenu();
+  function toggleTabsMenu(target = 'left') {
+    if (uiState.tabsMenuOpen && uiState.tabsMenuTarget === target) closeTabsMenu();
+    else openTabsMenu(target);
   }
 
   function createLeftTabElement(tabId) {
@@ -2634,14 +3601,28 @@
 
     el.addEventListener('click', async () => {
       const id = el.dataset.tabId;
-      if (id === CODEX_DRAFT_TAB_ID) {
-        await startNewConversation();
+      if (id === CODEX_DRAFT_TAB_ID || id === GEMINI_DRAFT_TAB_ID) {
+        await startNewConversation('left');
         return;
       }
       if (!id || (activeProvider !== 'codex' && uiState.data.activeId === id)) return;
-      uiState.data.activeId = id;
+      if (activeProvider === 'codex') {
+        codexLeftUserActed = true;
+        cancelCodexAutoRestore();
+        ensureTabInList(id, true, 'codex', getCodexActiveId('left'), 'left');
+        getProviderData('codex').leftActiveId = id;
+      } else {
+        uiState.data.activeId = id;
+      }
       renderLeftTabs();
-      await bridgePostAction({ type: 'open', id });
+      renderRightTabs();
+      await bridgePostAction({
+        type: 'open',
+        id,
+        provider: activeProvider,
+        target: 'left',
+        preferredAltIds: activeProvider === 'codex' ? getCodexPreferredAltIds(id, 'right') : []
+      });
     });
 
     el.addEventListener('auxclick', (e) => {
@@ -2665,11 +3646,13 @@
   function patchLeftTabElement(el, tab, showClose) {
     const conv = getConversationById(tab.id);
     const fullTitle = (conv && conv.displayTitle) || tab.title || tab.id.slice(0, 8);
-    const isActive = tab.id === uiState.data.activeId;
+    const leftActiveId = activeProvider === 'codex' ? getCodexActiveId('left') : uiState.data.activeId;
+    const isActive = tab.id === leftActiveId;
     const isRunning = Boolean(conv && conv.isRunning);
 
     setAttrIfChanged(el, 'data-tab-id', tab.id);
     toggleClassIfChanged(el, 'is-active', isActive);
+    toggleClassIfChanged(el, 'is-other-side', false);
     el.draggable = activeProvider === 'gemini';
     setAttrIfChanged(el, 'title', activeProvider === 'codex' ? fullTitle : `${fullTitle}\n拖曳至對話窗即可產生 @ 對話引用`);
 
@@ -2683,7 +3666,7 @@
 
     const closeBtn = el.querySelector('.agy-pc-ltab-close');
     if (closeBtn) {
-      setDisplayIfChanged(closeBtn, showClose || tab.isDraft ? '' : 'none');
+      setDisplayIfChanged(closeBtn, showClose || !tab.isDraft ? '' : 'none');
     }
   }
 
@@ -2752,9 +3735,9 @@
     scrollActiveLeftTabIntoView(scrollEl);
   }
 
-  function getFilteredConversations() {
+  function getFilteredConversations(provider = activeProvider || 'gemini') {
     const q = uiState.search.trim().toLowerCase();
-    return uiState.data.projectConversations.filter((c) => {
+    return getProviderData(provider).projectConversations.filter((c) => {
       if (c.archived) return false;
       if (q) {
         const hay = `${c.displayTitle} ${c.fullTitle} ${c.preview || ''}`.toLowerCase();
@@ -2764,9 +3747,9 @@
     });
   }
 
-  function getArchivedConversations() {
+  function getArchivedConversations(provider = activeProvider || 'gemini') {
     const q = uiState.search.trim().toLowerCase();
-    return uiState.data.projectConversations.filter((c) => {
+    return getProviderData(provider).projectConversations.filter((c) => {
       if (!c.archived) return false;
       if (q) {
         const hay = `${c.displayTitle} ${c.fullTitle} ${c.preview || ''}`.toLowerCase();
@@ -2798,6 +3781,10 @@
     const rightWrap = document.createElement('div');
     rightWrap.className = 'agy-pc-card-right';
 
+    const sideBadge = document.createElement('span');
+    sideBadge.className = 'agy-pc-side-badge';
+    rightWrap.appendChild(sideBadge);
+
     const timeEl = document.createElement('span');
     timeEl.className = 'agy-pc-time';
     rightWrap.appendChild(timeEl);
@@ -2814,7 +3801,8 @@
     leftTabBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = card.dataset.convId;
-      if (id) openConversationWithMode(id, 'left-tab');
+      const provider = card.dataset.provider || activeProvider;
+      if (id) openConversationWithMode(id, 'left-tab', provider, resolveCodexClickTarget(provider));
     });
     actions.appendChild(leftTabBtn);
 
@@ -2827,7 +3815,7 @@
     rightTabBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = card.dataset.convId;
-      if (id) openConversationWithMode(id, 'right-tab');
+      if (id) openConversationWithMode(id, 'right-tab', card.dataset.provider || activeProvider);
     });
     actions.appendChild(rightTabBtn);
 
@@ -2840,7 +3828,7 @@
     archiveBtn.addEventListener('click', async (e) => {
       e.stopPropagation();
       const id = card.dataset.convId;
-      const targetConv = id ? getConversationById(id) : null;
+      const targetConv = id ? getConversationById(id, card.dataset.provider || activeProvider) : null;
       if (!targetConv) return;
       const nextArchived = !targetConv.archived;
       await bridgePostAction({ type: 'archive', id: targetConv.id, archived: nextArchived });
@@ -2852,18 +3840,23 @@
     });
     actions.appendChild(archiveBtn);
 
-    const copyBtn = document.createElement('button');
-    copyBtn.type = 'button';
-    copyBtn.className = 'agy-pc-act-btn agy-pc-copy-btn';
-    copyBtn.title = '複製對話 ID';
-    copyBtn.setAttribute('aria-label', copyBtn.title);
-    copyBtn.appendChild(createCodicon('copy'));
-    copyBtn.addEventListener('click', async (e) => {
+    const sendOtherBtn = document.createElement('button');
+    sendOtherBtn.type = 'button';
+    sendOtherBtn.draggable = false;
+    sendOtherBtn.className = 'agy-pc-act-btn agy-pc-send-other-btn';
+    sendOtherBtn.title = '開到另一側 Codex';
+    sendOtherBtn.setAttribute('aria-label', sendOtherBtn.title);
+    sendOtherBtn.appendChild(createCodicon('arrow-right'));
+    sendOtherBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const id = card.dataset.convId;
-      if (id && await bridgePostAction({ type: 'copyId', id })) showToast('已複製對話 ID');
+      if (!id) return;
+      const targetSide = isDualCodexMode()
+        ? (focusedCodexSide === 'right' ? 'left' : 'right')
+        : 'right';
+      void openConversationWithMode(id, 'left-tab', 'codex', targetSide);
     });
-    actions.appendChild(copyBtn);
+    actions.appendChild(sendOtherBtn);
 
     rightWrap.appendChild(actions);
     card.appendChild(titleWrap);
@@ -2875,14 +3868,16 @@
       let mode = 'replace';
       if (e.ctrlKey || e.metaKey) mode = 'left-tab';
       else if (e.altKey) mode = 'right-tab';
-      openConversationWithMode(id, mode);
+      const provider = card.dataset.provider || activeProvider;
+      openConversationWithMode(id, mode, provider, resolveCodexClickTarget(provider));
     });
 
     card.addEventListener('auxclick', (e) => {
       if (e.button === 1) {
         e.preventDefault();
         const id = card.dataset.convId;
-        if (id) openConversationWithMode(id, 'left-tab');
+        const provider = card.dataset.provider || activeProvider;
+        if (id) openConversationWithMode(id, 'left-tab', provider, resolveCodexClickTarget(provider));
       }
     });
 
@@ -2895,11 +3890,73 @@
     return card;
   }
 
-  function patchConversationCard(card, conv, showProjectBadge, idx) {
+  function resolveCodexClickTarget(provider) {
+    if (provider !== 'codex') return 'left';
+    if (isDualBrainMode()) return 'right';
+    if (isDualCodexMode()) return focusedCodexSide;
+    return 'left';
+  }
+
+  function syncFocusPills() {
+    const visible = isDualCodexMode();
+    const isRight = focusedCodexSide === 'right';
+    for (const id of ['agy-pc-dock-focus-pill', 'agy-pc-header-focus-pill']) {
+      const pill = document.getElementById(id);
+      if (!pill) continue;
+      pill.classList.toggle('is-visible', visible);
+      pill.classList.toggle('is-right', isRight);
+      setTextIfChanged(pill, isRight ? '焦點：右' : '焦點：左');
+      setAttrIfChanged(pill, 'title', `目前點擊／開新對話將套用至${isRight ? '右側' : '左側'} Codex（點擊可手動切換目標）`);
+    }
+  }
+
+  function setFocusedCodexSide(side, { render = true } = {}) {
+    const next = side === 'right' ? 'right' : 'left';
+    const changed = focusedCodexSide !== next;
+    focusedCodexSide = next;
+    syncFocusPills();
+    if (changed && render && uiState.isOpen) {
+      renderListOnly();
+    }
+  }
+
+  function patchConversationCard(card, conv, showProjectBadge, idx, provider = activeProvider) {
     setAttrIfChanged(card, 'data-conv-id', conv.id);
+    setAttrIfChanged(card, 'data-provider', provider);
+    setAttrIfChanged(card, 'data-conv-key', `${provider}:${conv.id}`);
     setAttrIfChanged(card, 'data-updated-at-ms', String(conv.updatedAtMs || 0));
-    toggleClassIfChanged(card, 'is-active', conv.id === uiState.data.activeId);
+    const dualCodex = provider === 'codex' && isDualCodexMode();
+    const leftActiveId = provider === 'codex' ? getCodexActiveId('left') : getProviderData(provider).activeId;
+    const rightActiveId = provider === 'codex' ? getCodexActiveId('right') : '';
+    const isLeftActive = provider === 'codex'
+      ? (isDualBrainMode() ? false : conv.id === leftActiveId)
+      : conv.id === leftActiveId;
+    const isRightActive = provider === 'codex' && (isDualBrainMode() || dualCodex) && conv.id === rightActiveId;
+    toggleClassIfChanged(card, 'is-active', isDualBrainMode() && provider === 'codex' ? isRightActive : isLeftActive);
+    toggleClassIfChanged(card, 'is-right-active', dualCodex && isRightActive);
+    toggleClassIfChanged(card, 'is-target-side', dualCodex && focusedCodexSide === 'right');
     toggleClassIfChanged(card, 'is-focused', idx >= 0 && idx === uiState.focusedIndex);
+
+    const sideBadge = card.querySelector('.agy-pc-side-badge');
+    if (sideBadge) {
+      let badgeText = '';
+      let isTarget = false;
+      if (dualCodex) {
+        if (isLeftActive && isRightActive) {
+          badgeText = '左·右';
+          isTarget = true;
+        } else if (isLeftActive) {
+          badgeText = '左';
+          isTarget = focusedCodexSide === 'left';
+        } else if (isRightActive) {
+          badgeText = '右';
+          isTarget = focusedCodexSide === 'right';
+        }
+      }
+      sideBadge.classList.toggle('is-visible', Boolean(badgeText));
+      sideBadge.classList.toggle('is-target', isTarget);
+      setTextIfChanged(sideBadge, badgeText);
+    }
 
     const statusSlot = card.querySelector('.agy-pc-status-slot');
     const statusIcon = statusSlot ? statusSlot.firstElementChild : null;
@@ -2928,12 +3985,22 @@
 
     const projPart = showProjectBadge && conv.projectName ? `${conv.projectName} · ` : '';
     const statusPart = conv.isRunning ? ' · 執行中' : conv.archived ? ' · 已封存' : '';
-    const isCodex = activeProvider === 'codex';
-    card.draggable = activeProvider === 'gemini';
+    const isCodex = provider === 'codex';
+    card.draggable = provider === 'gemini';
     const tipText = isCodex
-      ? `${conv.fullTitle}\n${projPart}${relTime}${statusPart}\n點擊切換 · Ctrl+點 左分頁 · Alt+點 右對照`
+      ? `${conv.fullTitle}\n${projPart}${relTime}${statusPart}\n點擊切換 · Ctrl+點 新增分頁 · Alt+點 右對照`
       : `${conv.fullTitle}\n${projPart}${conv.stepCount || 0} 步驟 · ${relTime}${statusPart}\n點擊切換 · Ctrl+點 左分頁 · Alt+點 右對照 · 拖曳 @引用`;
-    setDisplayIfChanged(card.querySelector('.agy-pc-copy-btn'), isCodex ? '' : 'none');
+    const sendOtherBtn = card.querySelector('.agy-pc-send-other-btn');
+    setDisplayIfChanged(sendOtherBtn, isCodex ? '' : 'none');
+    if (sendOtherBtn && isCodex) {
+      const sendToLeft = isDualCodexMode() && focusedCodexSide === 'right';
+      const sendIcon = sendOtherBtn.firstElementChild;
+      const nextIconClass = sendToLeft ? 'codicon codicon-arrow-left' : 'codicon codicon-arrow-right';
+      if (sendIcon && sendIcon.className !== nextIconClass) sendIcon.className = nextIconClass;
+      const sendLabel = sendToLeft ? '開到左側 Codex' : '開到右側 Codex';
+      setAttrIfChanged(sendOtherBtn, 'title', sendLabel);
+      setAttrIfChanged(sendOtherBtn, 'aria-label', sendLabel);
+    }
     setAttrIfChanged(card, 'title', tipText);
 
     const archiveBtn = card.querySelector('.agy-pc-archive-btn');
@@ -2948,23 +4015,25 @@
     }
   }
 
-  function reconcileCardContainer(containerEl, list, { showProjectBadge, focusable }) {
+  function reconcileCardContainer(containerEl, list, { showProjectBadge, focusable, provider = activeProvider || 'gemini' }) {
     if (!containerEl) return;
     const existing = new Map();
     Array.from(containerEl.children).forEach((child) => {
-      if (child instanceof HTMLElement && child.dataset.convId) {
-        existing.set(child.dataset.convId, child);
+      if (child instanceof HTMLElement && child.dataset.convKey) {
+        existing.set(child.dataset.convKey, child);
       }
     });
 
     list.forEach((conv, idx) => {
-      let card = existing.get(conv.id);
+      const cardProvider = conv.provider || provider || 'gemini';
+      const key = `${cardProvider}:${conv.id}`;
+      let card = existing.get(key);
       if (card) {
-        existing.delete(conv.id);
+        existing.delete(key);
       } else {
         card = createConversationCard(conv.id);
       }
-      patchConversationCard(card, conv, showProjectBadge, focusable ? idx : -1);
+      patchConversationCard(card, conv, showProjectBadge, focusable ? idx : -1, cardProvider);
       if (containerEl.children[idx] !== card) {
         containerEl.insertBefore(card, containerEl.children[idx] || null);
       }
@@ -3023,9 +4092,21 @@
     dockHeader.id = DOCK_HEADER_ID;
     dockHeader.setAttribute('aria-label', '專案對話標題列');
 
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'agy-pc-dock-title-wrap';
     const titleEl = document.createElement('span');
     titleEl.className = 'agy-pc-dock-title';
     titleEl.textContent = '專案對話';
+    const dockFocusPill = document.createElement('button');
+    dockFocusPill.type = 'button';
+    dockFocusPill.id = 'agy-pc-dock-focus-pill';
+    dockFocusPill.className = 'agy-pc-focus-pill';
+    dockFocusPill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setFocusedCodexSide(focusedCodexSide === 'right' ? 'left' : 'right');
+    });
+    titleWrap.appendChild(titleEl);
+    titleWrap.appendChild(dockFocusPill);
 
     const actions = document.createElement('div');
     actions.className = 'agy-pc-dock-actions';
@@ -3043,7 +4124,9 @@
     newBtn.className = 'agy-pc-dock-btn';
     newBtn.title = '開新對話 (Ctrl+Shift+L)';
     newBtn.appendChild(createCodicon('add'));
-    newBtn.addEventListener('click', startNewConversation);
+    newBtn.addEventListener('click', () => {
+      void startNewConversation(isDualCodexMode() ? focusedCodexSide : 'left');
+    });
 
     const refreshBtn = document.createElement('button');
     refreshBtn.type = 'button';
@@ -3058,7 +4141,7 @@
     actions.appendChild(searchBtn);
     actions.appendChild(newBtn);
     actions.appendChild(refreshBtn);
-    dockHeader.appendChild(titleEl);
+    dockHeader.appendChild(titleWrap);
     dockHeader.appendChild(actions);
     document.body.appendChild(dockHeader);
     return dockHeader;
@@ -3217,7 +4300,16 @@
     const titleEl = document.createElement('span');
     titleEl.className = 'agy-pc-title';
     titleEl.textContent = '專案對話';
+    const headerFocusPill = document.createElement('button');
+    headerFocusPill.type = 'button';
+    headerFocusPill.id = 'agy-pc-header-focus-pill';
+    headerFocusPill.className = 'agy-pc-focus-pill';
+    headerFocusPill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setFocusedCodexSide(focusedCodexSide === 'right' ? 'left' : 'right');
+    });
     titleWrap.appendChild(titleEl);
+    titleWrap.appendChild(headerFocusPill);
 
     const hActions = document.createElement('div');
     hActions.className = 'agy-pc-hactions';
@@ -3235,7 +4327,9 @@
     newBtn.className = 'agy-pc-icon-btn';
     newBtn.title = '開新對話 (Ctrl+Shift+L)';
     newBtn.appendChild(createCodicon('add'));
-    newBtn.addEventListener('click', startNewConversation);
+    newBtn.addEventListener('click', () => {
+      void startNewConversation(isDualCodexMode() ? focusedCodexSide : 'left');
+    });
 
     const refreshBtn = document.createElement('button');
     refreshBtn.type = 'button';
@@ -3282,7 +4376,18 @@
       uiState.mainExpanded = !uiState.mainExpanded;
       renderListOnly();
     });
-    drawer.appendChild(mainHead);
+    const geminiHeadWrap = document.createElement('div');
+    geminiHeadWrap.className = 'agy-pc-section-head';
+    geminiHeadWrap.appendChild(mainHead);
+    const geminiAdd = document.createElement('button');
+    geminiAdd.type = 'button';
+    geminiAdd.className = 'agy-pc-section-add';
+    geminiAdd.title = '開新 Gemini 對話';
+    geminiAdd.setAttribute('aria-label', geminiAdd.title);
+    geminiAdd.appendChild(createCodicon('add'));
+    geminiAdd.addEventListener('click', () => void startNewConversation('left', 'gemini'));
+    geminiHeadWrap.appendChild(geminiAdd);
+    drawer.appendChild(geminiHeadWrap);
 
     // 按需展開的精簡搜尋列
     const searchBar = document.createElement('div');
@@ -3341,6 +4446,52 @@
     mainItemsEl.id = 'agy-pc-items-main';
     mainBody.appendChild(mainItemsEl);
     drawer.appendChild(mainBody);
+
+    const codexSection = document.createElement('div');
+    codexSection.className = 'agy-pc-codex-section';
+    codexSection.id = 'agy-pc-codex-section';
+    const codexHeadWrap = document.createElement('div');
+    codexHeadWrap.className = 'agy-pc-section-head';
+    const codexHead = document.createElement('button');
+    codexHead.type = 'button';
+    codexHead.className = 'agy-pc-pane-head is-main';
+    codexHead.id = 'agy-pc-codex-head';
+    codexHead.appendChild(createCodicon('chevron-down', 'agy-pc-codex-chevron'));
+    const codexTitle = document.createElement('span');
+    codexTitle.className = 'agy-pc-pane-title';
+    codexTitle.id = 'agy-pc-codex-title';
+    codexHead.appendChild(codexTitle);
+    const codexCount = document.createElement('span');
+    codexCount.className = 'agy-pc-pane-count';
+    codexCount.id = 'agy-pc-codex-count';
+    codexHead.appendChild(codexCount);
+    codexHead.addEventListener('click', () => {
+      uiState.codexExpanded = !uiState.codexExpanded;
+      renderListOnly();
+    });
+    codexHeadWrap.appendChild(codexHead);
+    const codexAdd = document.createElement('button');
+    codexAdd.type = 'button';
+    codexAdd.className = 'agy-pc-section-add';
+    codexAdd.title = '開新右側 Codex 對話';
+    codexAdd.setAttribute('aria-label', codexAdd.title);
+    codexAdd.appendChild(createCodicon('add'));
+    codexAdd.addEventListener('click', () => void startNewConversation('right'));
+    codexHeadWrap.appendChild(codexAdd);
+    codexSection.appendChild(codexHeadWrap);
+    const codexBody = document.createElement('div');
+    codexBody.className = 'agy-pc-main-body';
+    codexBody.id = 'agy-pc-codex-body';
+    const codexEmpty = document.createElement('div');
+    codexEmpty.className = 'agy-pc-empty';
+    codexEmpty.id = 'agy-pc-codex-empty';
+    codexBody.appendChild(codexEmpty);
+    const codexItems = document.createElement('div');
+    codexItems.className = 'agy-pc-items-main';
+    codexItems.id = 'agy-pc-codex-items';
+    codexBody.appendChild(codexItems);
+    codexSection.appendChild(codexBody);
+    drawer.appendChild(codexSection);
 
     // 3. 底部貼齊折疊區塊（對齊 Explorer 底部的 > Outline / > Timeline）
     const bottomPanes = document.createElement('div');
@@ -3514,8 +4665,11 @@
     const archivedItemsEl = document.getElementById('agy-pc-archived-items');
     if (!mainItemsEl || !emptyEl || !mainBody) return;
 
+    const dual = isDualBrainMode();
     const items = getFilteredConversations();
-    setTextIfChanged(mainTitle, uiState.data.workspaceName || '目前專案');
+    setTextIfChanged(mainTitle, dual
+      ? `Gemini · ${getProviderData('gemini').workspaceName || '目前專案'}`
+      : uiState.data.workspaceName || '目前專案');
     setTextIfChanged(mainCount, items.length > 0 ? String(items.length) : '');
     if (mainHead) {
       const mChev = mainHead.querySelector('.agy-pc-main-chevron');
@@ -3543,8 +4697,27 @@
 
     reconcileCardContainer(mainItemsEl, items, {
       showProjectBadge: false,
-      focusable: true
+      focusable: true,
+      provider: activeProvider
     });
+
+    if (dual) {
+      const codexItems = getFilteredConversations('codex');
+      const codexHead = document.getElementById('agy-pc-codex-head');
+      const codexBody = document.getElementById('agy-pc-codex-body');
+      const codexEmpty = document.getElementById('agy-pc-codex-empty');
+      setTextIfChanged(document.getElementById('agy-pc-codex-title'),
+        `Codex · ${getProviderData('codex').workspaceName || '目前專案'}`);
+      setTextIfChanged(document.getElementById('agy-pc-codex-count'), codexItems.length ? String(codexItems.length) : '');
+      const chevron = codexHead?.querySelector('.agy-pc-codex-chevron');
+      if (chevron) chevron.className = `codicon codicon-chevron-${uiState.codexExpanded ? 'down' : 'right'} agy-pc-codex-chevron`;
+      codexBody?.classList.toggle('is-collapsed', !uiState.codexExpanded);
+      codexEmpty?.classList.toggle('is-visible', codexItems.length === 0);
+      if (codexItems.length === 0) setTextIfChanged(codexEmpty, '找不到符合條件的 Codex 對話');
+      reconcileCardContainer(document.getElementById('agy-pc-codex-items'), codexItems, {
+        showProjectBadge: false, focusable: false, provider: 'codex'
+      });
+    }
 
     if (opts && opts.scrollFocusedIntoView && uiState.focusedIndex >= 0) {
       const focusedEl = mainItemsEl.children[uiState.focusedIndex];
@@ -3553,7 +4726,12 @@
       }
     }
 
-    const otherList = uiState.data.otherConversations || [];
+    const otherList = dual
+      ? [
+          ...getProviderData('gemini').otherConversations.map(c => ({ ...c, provider: 'gemini' })),
+          ...getProviderData('codex').otherConversations.map(c => ({ ...c, provider: 'codex' }))
+        ].filter(c => !uiState.search || `${c.displayTitle} ${c.fullTitle} ${c.preview || ''}`.toLowerCase().includes(uiState.search.trim().toLowerCase()))
+      : uiState.data.otherConversations || [];
     if (otherWrap && otherToggle && otherCount && otherItemsEl) {
       const hasOther = otherList.length > 0;
       otherWrap.classList.toggle('is-visible', hasOther);
@@ -3578,7 +4756,12 @@
       }
     }
 
-    const archivedList = getArchivedConversations();
+    const archivedList = dual
+      ? [
+          ...getArchivedConversations('gemini').map(c => ({ ...c, provider: 'gemini' })),
+          ...getArchivedConversations('codex').map(c => ({ ...c, provider: 'codex' }))
+        ]
+      : getArchivedConversations();
     if (archivedWrap && archivedToggle && archivedCount && archivedItemsEl) {
       const hasArch = archivedList.length > 0;
       archivedWrap.classList.toggle('is-visible', hasArch);
@@ -3611,12 +4794,15 @@
     }
 
     const drawer = ensureDrawerElement();
+    const dual = isDualBrainMode();
+    drawer.classList.toggle('is-dual-brain', dual);
     const title = activeProvider === 'codex' ? 'Codex 對話' : '專案對話';
     setTextIfChanged(drawer.querySelector('.agy-pc-title'), title);
     setAttrIfChanged(drawer, 'aria-label', title + '清單');
     const header = ensureDockHeaderElement();
     setTextIfChanged(header.querySelector('.agy-pc-dock-title'), title);
     setAttrIfChanged(header, 'aria-label', title + '標題列');
+    syncFocusPills();
     const searchBar = document.getElementById('agy-pc-search-bar');
     if (searchBar) searchBar.classList.toggle('is-open', uiState.searchOpen);
     const dockSearchBtn = document.getElementById('agy-pc-dock-search-btn');
@@ -3722,12 +4908,45 @@
     return true;
   }
 
+  function attachLayoutBridgeObserver() {
+    const el = document.getElementById(LAYOUT_BRIDGE_ID);
+    if (!el) return false;
+    const sync = () => {
+      const target = el.querySelector('a') || el;
+      const label = target.getAttribute('aria-label') || el.getAttribute('aria-label') || '';
+      const match = /^agy-layout-state:(code|codex|gemini-read):([01]):([01])$/.exec(label);
+      if (!match) return;
+      const changed = rightLayout.activeRight !== match[1] ||
+        rightLayout.hasCodex !== (match[2] === '1') || rightLayout.hasReader !== (match[3] === '1');
+      if (!changed) return;
+      const prevActiveRight = rightLayout.activeRight;
+      rightLayout.activeRight = match[1];
+      rightLayout.hasCodex = match[2] === '1';
+      rightLayout.hasReader = match[3] === '1';
+      if (!rightLayout.hasCodex) {
+        setFocusedCodexSide('left', { render: false });
+      } else if (rightLayout.activeRight === 'codex' && prevActiveRight !== 'codex' && activeProvider === 'codex') {
+        setFocusedCodexSide('right', { render: false });
+      }
+      syncFocusPills();
+      scheduleRightCodexAutoRestore();
+      renderRightTabs();
+      if (uiState.isOpen) renderDrawer();
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(el, { attributes: true, subtree: true, attributeFilter: ['aria-label'] });
+    onCleanup(() => observer.disconnect());
+    sync();
+    return true;
+  }
+
   function mount() {
     loadPrefs();
     activeProvider = getAuxActiveProvider();
     injectStyle();
     ensureDockHeaderElement();
     ensureDrawerElement();
+    renderRightTabs();
     if (uiState.isOpen) {
       renderDrawer();
       refreshVisibleRelativeTimes();
@@ -3739,7 +4958,47 @@
     const sig = { signal: ac.signal };
     onCleanup(() => ac.abort());
 
-    window.addEventListener('blur', () => endConversationDrag(null), sig);
+    window.addEventListener('blur', () => {
+      endConversationDrag(null);
+      setTimeout(() => {
+        if (!isDualCodexMode()) return;
+        const activeEl = document.activeElement;
+        if (!(activeEl instanceof HTMLIFrameElement)) return;
+        const rect = activeEl.getBoundingClientRect();
+        if (rect.width < 40 || rect.height < 40) return;
+        const auxPart = document.querySelector('.part.auxiliarybar');
+        const auxRect = auxPart ? auxPart.getBoundingClientRect() : null;
+        const editorPart = document.querySelector('.part.editor');
+        const edRect = editorPart ? editorPart.getBoundingClientRect() : null;
+        const cx = rect.left + rect.width / 2;
+        if (auxRect && cx >= auxRect.left && cx <= auxRect.right && activeProvider === 'codex') {
+          setFocusedCodexSide('left');
+        } else if (edRect && cx >= edRect.left && cx <= edRect.right && rightLayout.activeRight === 'codex') {
+          setFocusedCodexSide('right');
+        }
+      }, 0);
+    }, sig);
+    document.addEventListener('pointerdown', (e) => {
+      if (!isDualCodexMode()) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target) return;
+      if (target.closest(`#${DRAWER_ID}, #${DOCK_HEADER_ID}, #${VIEWPORT_ID}`)) return;
+      if (target.closest(`#${RIGHT_TABS_ID}`)) {
+        setFocusedCodexSide('right');
+        return;
+      }
+      if (target.closest(`#${TABS_ID}`)) {
+        setFocusedCodexSide('left');
+        return;
+      }
+      if (rightLayout.activeRight === 'codex' && target.closest('.part.editor .editor-group-container')) {
+        setFocusedCodexSide('right');
+        return;
+      }
+      if (target.closest('.part.auxiliarybar > .content')) {
+        setFocusedCodexSide('left');
+      }
+    }, { capture: true, signal: ac.signal });
     document.addEventListener('drop', () => endConversationDrag(null), sig);
     document.addEventListener(
       'mousedown',
@@ -3748,7 +5007,9 @@
         const target = e.target instanceof Element ? e.target : null;
         if (
           target &&
-          (target.closest(`#${TABS_MENU_ID}`) || target.closest(`#${TABS_ID} .agy-pc-ltab-overflow-btn`))
+          (target.closest(`#${TABS_MENU_ID}`) ||
+            target.closest(`#${TABS_ID} .agy-pc-ltab-overflow-btn`) ||
+            target.closest(`#${RIGHT_TABS_ID} .agy-pc-ltab-overflow-btn`))
         ) {
           return;
         }
@@ -3789,19 +5050,24 @@
       const provider = getAuxActiveProvider();
       if (provider !== activeProvider) {
         activeProvider = provider;
-        if (provider !== 'codex' && codexAutoRestoreTimer) {
+        if (provider !== 'codex') {
           cancelCodexAutoRestore();
-          codexAutoRestored = false;
+          setFocusedCodexSide('left', { render: false });
+        } else {
+          dedupeCodexSideTabs('right');
         }
+        syncFocusPills();
         scheduleCodexAutoRestore();
         uiState.focusedIndex = -1;
         lastScrolledActiveTabId = '';
         closeTabsMenu();
         renderLeftTabs();
+        renderRightTabs();
         if (uiState.isOpen) renderDrawer();
         emitStateChange();
       }
       positionLeftTabsBar();
+      positionRightTabsBar();
       scheduleDrawerViewportSync();
     };
 
@@ -3832,6 +5098,54 @@
       if (auxTitle) resObs.observe(auxTitle);
       onCleanup(() => resObs.disconnect());
     }
+    const editorPart = document.querySelector('.part.editor');
+    if (editorPart) {
+      if (typeof ResizeObserver === 'function') {
+        const editorResize = new ResizeObserver(positionRightTabsBar);
+        editorResize.observe(editorPart);
+        onCleanup(() => editorResize.disconnect());
+      }
+      let editorTabSyncRaf = 0;
+      const scheduleEditorTabSync = () => {
+        if (editorTabSyncRaf) return;
+        editorTabSyncRaf = requestAnimationFrame(() => {
+          editorTabSyncRaf = 0;
+          syncHiddenCodexEditorTabs();
+          if (rightLayout.activeRight === 'codex') positionRightTabsBar();
+        });
+      };
+      const isRelevantEditorMutation = (record) => {
+        const t = record.target instanceof Element ? record.target : null;
+        if (!t) return false;
+        if (t.closest('.editor-container')) return false;
+        if (record.type === 'attributes') {
+          return t.matches('.tab, .editor-group-container, .tabs-container, .title');
+        }
+        return t.matches('.tabs-container, .editor-group-container, .title, .part.editor, .split-view-container, .split-view-view') ||
+          !!t.closest('.title');
+      };
+      const editorTabObs = new MutationObserver((records) => {
+        if (records.some(isRelevantEditorMutation)) scheduleEditorTabSync();
+      });
+      editorTabObs.observe(editorPart, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-resource-name', 'aria-label'] });
+      onCleanup(() => {
+        if (editorTabSyncRaf) {
+          cancelAnimationFrame(editorTabSyncRaf);
+          editorTabSyncRaf = 0;
+        }
+        editorTabObs.disconnect();
+      });
+      syncHiddenCodexEditorTabs();
+    }
+
+    if (!attachLayoutBridgeObserver()) {
+      let tries = 0;
+      const layoutPoll = setInterval(() => {
+        tries += 1;
+        if (attachLayoutBridgeObserver() || tries >= 80) clearInterval(layoutPoll);
+      }, 250);
+      onCleanup(() => clearInterval(layoutPoll));
+    }
 
     if (!attachBridgeObserver()) {
       let tries = 0;
@@ -3846,6 +5160,7 @@
 
     window.__agyProjectConversationsCleanup = () => {
       cancelCodexAutoRestore();
+      cancelRightCodexAutoRestore();
       if (relativeTimeTimer) {
         clearInterval(relativeTimeTimer);
         relativeTimeTimer = null;
@@ -3858,6 +5173,10 @@
         cancelAnimationFrame(leftTabsRaf);
         leftTabsRaf = 0;
       }
+      if (rightTabsRaf) {
+        cancelAnimationFrame(rightTabsRaf);
+        rightTabsRaf = 0;
+      }
       if (viewportRaf) {
         cancelAnimationFrame(viewportRaf);
         viewportRaf = 0;
@@ -3868,7 +5187,7 @@
           fn();
         } catch (_) {}
       }
-      for (const id of [VIEWPORT_ID, STYLE_ID, DRAWER_ID, BACKDROP_ID, DOCK_HEADER_ID, TABS_ID, TABS_MENU_ID, TOAST_ID]) {
+      for (const id of [VIEWPORT_ID, STYLE_ID, DRAWER_ID, BACKDROP_ID, DOCK_HEADER_ID, TABS_ID, RIGHT_TABS_ID, TABS_MENU_ID, TOAST_ID]) {
         const node = document.getElementById(id);
         if (node) node.remove();
       }
@@ -3878,6 +5197,8 @@
         wbEl.style.removeProperty('--agy-pc-dock-width');
         wbEl.style.removeProperty('--agy-pc-aux-width');
       }
+      document.querySelectorAll('.part.editor .editor-group-container.agy-pc-right-codex-active')
+        .forEach(group => group.classList.remove('agy-pc-right-codex-active'));
       window.__agyProjectConversationsInstalled = false;
       delete window.__agyProjectConversationsCleanup;
     };

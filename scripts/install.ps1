@@ -55,20 +55,27 @@ if (-not $NoBackup) {
   Write-Host "[1/6] 已指定 -NoBackup，略過備份" -ForegroundColor DarkGray
 }
 
-# 2. 檢查並安裝相依套件 subframe7536.custom-ui-style
+# 2. 檢查並安裝擴充套件清單
 $ideCli = Join-Path $env:LOCALAPPDATA 'Programs\Antigravity IDE\bin\antigravity-ide.cmd'
-if (-not $SkipCustomUiInstall -and (Test-Path $ideCli)) {
+$package = Get-Content -LiteralPath (Join-Path $srcExtDir 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$requiredExtensions = $package.extensionPack | Where-Object {
+  -not $SkipCustomUiInstall -or $_ -ne 'subframe7536.custom-ui-style'
+}
+if (Test-Path $ideCli) {
   $installed = & $ideCli --list-extensions 2>$null
-  if ($installed -notcontains 'subframe7536.custom-ui-style') {
-    Write-Host "[2/6] 正在安裝相依套件 subframe7536.custom-ui-style..." -ForegroundColor Cyan
-    & $ideCli --install-extension subframe7536.custom-ui-style
-  } else {
-    Write-Host "[2/6] 已安裝 subframe7536.custom-ui-style" -ForegroundColor Green
+  foreach ($extensionId in $requiredExtensions) {
+    if ($installed -contains $extensionId) {
+      Write-Host "[2/6] 已安裝 $extensionId" -ForegroundColor Green
+    } else {
+      Write-Host "[2/6] 正在安裝 $extensionId..." -ForegroundColor Cyan
+      & $ideCli --install-extension $extensionId
+      if ($LASTEXITCODE -ne 0) {
+        Write-Warning "[2/6] 安裝 $extensionId 失敗，請在擴充套件面板安裝"
+      }
+    }
   }
-} elseif ($SkipCustomUiInstall) {
-  Write-Host "[2/6] 已指定 -SkipCustomUiInstall，略過檢查 Custom UI Style" -ForegroundColor DarkGray
 } else {
-  Write-Warning "[2/6] 找不到 Antigravity IDE CLI（$ideCli），請手動確認已安裝 subframe7536.custom-ui-style"
+  Write-Warning "[2/6] 找不到 Antigravity IDE CLI（$ideCli），請在擴充套件面板確認已安裝 $($requiredExtensions -join '、')"
 }
 
 # 3. 部署專屬整合套件

@@ -1,6 +1,84 @@
 # Active Context：當前進度與待確認事項
 
-**最後更新**：2026-12-11
+**最後更新**：2026-12-14
+
+## 2026-12-14　雙 Codex 模式焦點跟隨（Focus-Follow）＆ 雙側狀態標示
+
+- 於 [project-conversations-drawer.js](../extension/local.antigravity-custom-1.0.0/scripts/project-conversations-drawer.js) 新增 `isDualCodexMode()` 與 `focusedCodexSide` 焦點追蹤（透過 `pointerdown` 與 `window` `blur` iframe 偵測，僅在點擊左／右 Codex 面板或各自頂部分頁列時切換，操作側欄或切去程式碼不誤覆蓋）；雙 Codex 下點擊對話列、`Ctrl+點`、中鍵及側欄 `+` 開新對話自動套用至最後聚焦的 Codex 側。
+- 標題列新增可點擊切換的精簡焦點指示（`焦點：左`／`焦點：右`）；清單卡片新增 `.agy-pc-side-badge`（`左`／`右`／`左·右` 徽章）與 `.is-right-active` 淡框區分雙側作用中對話；並移除 Hover「複製對話 ID」，替換為「開到右側／左側 Codex」快捷鈕（`.agy-pc-send-other-btn`）。已同步至本機全域目錄並通過語法、SHA-256 與 Trusted Types 驗證，待 `Custom UI Style: Reload` 套用。
+
+## 2026-12-14　統一 Gemini 與左／右 Codex 分頁關閉與無分頁自動新對話
+
+- 於 [project-conversations-drawer.js](../extension/local.antigravity-custom-1.0.0/scripts/project-conversations-drawer.js) 統一左右分頁列與下拉選單的 `×` 顯示規則（`tabs.length > 1 || !tab.isDraft`）：無論 Gemini 或左／右 Codex，單一真實對話分頁亦顯示 `×`，僅在最後僅剩「新對話」草稿分頁時隱藏。
+- 修改 `closeLeftTabById` 與 `closeRightTabById`：關閉最後一個分頁（`tabs.length === 0`）時自動呼叫 `startNewConversation` 開啟對應側的新對話視窗與草稿分頁（含兩側皆為 Codex 的場景）。已同步至本機全域目錄並通過語法、SHA-256 與 Trusted Types 驗證，待 `Custom UI Style: Reload` 套用。
+
+## 2026-12-14　修復 Codex 側欄意外跳轉 ＆ 雙側標籤頁零重複
+
+- **點擊右側 Codex 不再讓左側跳回 Codex**：當左側處於 Gemini 或收合狀態、背景左側 Codex Webview 剛好佔用右側要開啟的 `threadId` 時，[project-conversations-drawer.js](../extension/local.antigravity-custom-1.0.0/scripts/project-conversations-drawer.js) 於每次請求附帶 `leftPanelMode`（`gemini` / `codex` / `collapsed` / `other`）；[project-conversations.js](../extension/local.antigravity-custom-1.0.0/modules/project-conversations.js) 完成背景 Codex 避讓後若 `leftPanelMode !== 'codex'` 會透過 `restoreLeftPanelMode()` 立即切回 Gemini（`agyCodexHandoff.focusAgentSidebar`）或收合側欄，且不彈出左側切換 Toast，焦點維持在右側 Codex。
+- **左右側 Codex 標籤頁徹底拆離、嚴格零重複**：將原本共用的 `leftTabsByProvider.codex` 拆分為獨立且互斥的 `codexTabsBySide.left` / `codexTabsBySide.right`（`localStorage` 拆為 `agy-pc-codex-left-tabs-v1:` 與 `agy-pc-codex-right-tabs-v1:`，初次載入自動無重複遷移舊 `agy-pc-codex-tabs-v1:`）；任何新增、切換、開新草稿與關閉動作皆透過 `dedupeCodexSideTabs()` 保證左右標籤列交集永遠為空，兩邊同為 Codex 時不再出現重複標籤頁或誤導性標記（已同步全域，待執行 `Custom UI Style: Reload` 與 `Developer: Reload Window` 實機套用）。
+
+## 2026-12-14　修復 Codex 冷啟動空白頁 ＆ 雙側同對話卡死（Bug 1 & Bug 2）
+
+- **Bug 1（左右兩側 Codex 冷啟動還原）**：右側 Codex 在開新對話後雖於虛擬分頁升級標題，原生分頁 URI 仍停在 `openai-codex://route/extension/panel/new`，重開會回到空白首頁；左側 Codex 原 250ms 單次還原快於 `openai.chatgpt` React 掛載（2.2–4.1s）。現已於 [project-conversations.js](../extension/local.antigravity-custom-1.0.0/modules/project-conversations.js) 回報 `rightTabThreadId` / `rightTabIsNew` / `rightHasTab`，並於 [project-conversations-drawer.js](../extension/local.antigravity-custom-1.0.0/scripts/project-conversations-drawer.js) 加入右側 `new` 空白頁自動還原（350ms）與左側等待 Webview 掛載後的兩階段冷啟動冪等還原（600ms ＋ 3200ms，手動操作立即取消），且還原時先呼叫 `ensureCodexExtensionActive()` 確保擴充套件已啟用。
+- **Bug 2（左右側狀態分離 ＆ 強制互斥防撞）**：`openai.chatgpt` 會透過 `broadcastToAllViews()` 將串流與持久化狀態廣播給所有 Webview，雙側開同一對話時互相重排搶占導致卡死。現已分離 `leftActiveId`／`rightActiveId` 與 `localStorage`（`agy-pc-codex-left-active-v1:` / `agy-pc-codex-right-active-v1:`），新增 `bindActive` 供草稿落庫原地綁定（不打斷串流），並在後端開啟、自動還原與 `tabGroups.onDidChangeTabs` 加上強制互斥守衛：自動還原撞到對側自動避讓替代對話；手動在某側點選對側正在開啟的對話時，自動將對側切換至替代對話（或新對話）並以 `.is-other-side` 微標記與 Toast 提示（待執行 `Custom UI Style: Reload` 與 `Developer: Reload Window` 持久套用）。
+
+## 2026-12-14　緊急修復：啟動多開與每幀死迴圈卡死
+
+- 排查發現 `storage.json` 殘留 4 個還原視窗、未設定 `window.restoreWindows`，且 `workbench.html` 重複注入兩份 `external.css`/`external.js`/`external.module.js`；同時 `left-workflow-rail.js` 的 `syncWebviewOverlayFrames()` 因 `child.style.clipPath !== clipPath`（Chromium CSSOM 正規化後永遠不等於原字串）觸發 `ovObs` 每幀死迴圈，`project-conversations-drawer.js` 的 `positionRightTabsBar()` 先移除再加回 `.agy-pc-right-codex-active` 亦每幀反覆觸發無過濾的 `editorTabObs`。
+- 已將 `storage.json` 精簡為單一工作區並於設定檔加入 `"window.restoreWindows": "one"`；修復兩處每幀死迴圈、收斂 `.part.editor` 觀察器及捲動事件過濾、新增 `layout-bridge.js` 狀態標籤去重，並同步至全域套件、修補已注入的 `external.module.js` 及去重 `workbench.html`（待重開 IDE 實測並執行 `Custom UI Style: Reload`）。
+
+## 2026-12-13　Explorer、Codex 還原與 Mermaid
+
+- Explorer 雙擊以正式分頁開檔。Codex 左側獨立記住最後開啟的對話，使用帶視窗識別的 URI 導覽，右側開啟其他對話時仍可還原。
+- DevTools 驗證兩個 Explorer 檔案分頁同時保留。Codex 日誌確認正確視窗收到導覽，並成功接上既有對話紀錄。
+- Mermaid 已全域安裝並加入安裝清單。IDE 日誌確認預覽擴充套件啟用，Chromium 渲染測試產生流程圖與循序圖。IDE 原地預覽的 DevTools 連線逾時，正式套用待兩道重載指令。
+
+## 2026-12-13　最多二分版面交回
+
+- `layout-bridge.js`、`center-snap.js` 已同步全域。右側全螢幕只開放程式碼分屏，開啟左側 AI 欄或切入 Codex 即合併。
+- 獨立視窗的 DevTools 驗收與語法、SHA-256、Trusted Types 檢查通過。原生第三群組會立即隱藏並合併，逐幀量測最多兩欄可見。
+- 目前對話視窗待 `Custom UI Style: Reload` 與 `Developer: Reload Window` 正式套用。
+
+## 2026-12-13　右側全螢幕分屏交回
+
+- 已同步 `layout-bridge.js` 與 `center-snap.js` 至全域擴充套件。小耳朵明確建立的雙欄可保留，縮放後 Codex Webview 貼齊中縫。
+- 語法、SHA-256、Trusted Types 檢查通過。DevTools 確認 Codex／`PLAN.md` 水平並排、三段比例及 `1 → 2 → 1` 合併。
+- 重載期間曾出現 Codex Webview 啟動逾時，恢復後複驗分屏前後及合併後的對話輸入區皆正常。全域樣式正式載入請於可中斷對話時執行兩道重載指令。
+
+## 2026-12-12　Codex 輸入框比照 Gemini
+
+- 更新 `config/settings.json` 及全域副本，恢復 Gemini 原生輸入框，用同款底色、邊框與 16px 圓角調整 Codex。保留 Gemini 訊息導覽圓點。
+- Nord 即時截圖與量測確認左右輸入框皆為 82px、底緣對齊。JSON 與差異檢查通過，持久套用待 `Custom UI Style: Reload`。
+
+## 2026-12-12　左右對話輸入框對齊
+
+- 即時截圖確認左右目前皆為 Codex。右側輸入框原先低約 5 CSS px，且窄欄仍保留 72px 左側內距。收回編輯器 Webview 底部 5px，並依 Codex 欄寬縮放導覽留白。
+- DevTools 即時試套後，兩框底緣差小於 1 CSS px，右框增加約 31px 可用寬度。右側權限控制仍依 Codex 原生窄欄規則顯示圖示。
+
+## 2026-12-12　右側編輯器禁止再分割
+
+- 隱藏程式碼與 Codex 共用標題列的原生 `Split Editor` 按鈕，解除 `Ctrl+\\` 分割快捷鍵；移除自製 Markdown 工具列的「專注並排預覽」入口與命令。
+- `layout-bridge.js` 監看編輯器群組變動；若由選單、拖曳或其他命令建立第二群組，立即執行 `workbench.action.joinAllGroups`，維持右側單一群組。已同步全域設定、快捷鍵與擴充套件副本；本次未重載 IDE。
+
+## 2026-12-12　Bug 修復：Gemini 即時草稿分頁 ＆ 程式碼分頁列隱藏右側 Codex 標籤
+
+- **Gemini 即時草稿分頁（Bug 1）**：於 `scripts/project-conversations-drawer.js` 比照 Codex 加入 `GEMINI_DRAFT_TAB_ID`（`__gemini_new__`）、`startNewGeminiConversation()` 與 `updateGeminiDraft()`；點擊 Gemini 的 `＋`（頂部分頁列、側欄標題或雙區段 Gemini 區段）立即顯示「新對話」草稿分頁，避免焦點停留在舊分頁，並在首則訊息落庫後原地升級為真實標題與 ID。
+- **右側 Codex 單一槽位去重＋程式碼分頁列隱藏（Bug 3）**：修正 `modules/project-conversations.js` 的 `openRightCodexConversation` 與 `newRightCodexConversation`，開啟目標分頁後重新查詢 `findRightCodexTabs()` 精準關閉舊 Codex 槽位（解決 `tabGroups.all` 新快照物件導致 `Set.has` 漏關而殘留兩個 Codex 分頁的問題）；並於 `scripts/project-conversations-drawer.js` 新增 `syncHiddenCodexEditorTabs()`（搭配 `.agy-pc-hidden-codex-tab` 與 `.part.editor` MutationObserver），在切回程式碼分頁時隱藏右側 Codex 原生分頁標籤。
+- **中縫分割切換選單 3 vs 3 對稱精簡**：因 Antigravity 官方 `agy` 擴充套件僅提供單例側欄 Webview（`antigravity.panel`），無右側編輯器互動對話分頁，已於 `scripts/center-snap.js` 移除右側誤導性的「Gemini 讀」按鈕，使中縫選單成為頂部 `[雙腦 G｜C]`＋`[右側全屏]`、中間完美 3 vs 3 對稱（左：`[Gemini, Codex, 收合左欄]` vs 右：`[程式碼, Codex, 收合右欄]`）。
+- **右側全螢幕分屏控制與右側貼邊小耳朵**：於 `modules/layout-bridge.js` 新增 `agyLayout.splitEditorRight`／`joinEditorGroups` 橋接（`bridgeSplitEditorRight`／`bridgeJoinEditorGroups`，當右側正顯示 Codex 時智慧改開既有程式碼分頁至右側並排，避免複製雙 Codex）；於 `scripts/center-snap.js` 加入編輯器分屏偵測、`applyEditorSplitRatio(ratio)`、貼邊小耳朵選單分屏控制與右側卡片右緣中央鏡像小耳朵 `#agy-editor-split-ear`（未分屏顯示 `<` 單擊向右分屏，已分屏顯示 `>` 單擊合併單欄）。
+- 已雙向同步至本機全域目錄並通過語法、SHA-256 一致性與 Trusted Types 檢查（需執行 `Custom UI Style: Reload` 與 `Developer: Reload Window` 持久套用）。
+
+## 2026-12-12　雙腦模式右側對話分頁與雙區段側欄
+
+- 已修改 `layout-bridge.js`、`project-conversations.js`、`project-conversations-drawer.js` 並同步本機全域副本；Codex Custom Editor 可回報右側狀態，HTTP `target:right` 走右側單一槽位，前端共用 Codex 對話分頁記憶並在左 Gemini 時顯示 Gemini／Codex 兩區。
+- DevTools 即時載入新版前端後，實測左／右分頁列 `top` 均為 `35px`；右側 Codex 原生分頁列隱藏且 `.editor-actions` 寬 `64px` 保留。點擊 Codex 對話列後左側仍為 Gemini；修正 `openWith` 已替換舊分頁時的清理錯誤後，右側只留單一 Codex 槽位。點返回鈕後橋接為 `code:1:0`、右側虛擬列隱藏、雙區段仍顯示。
+- `Custom UI Style: Reload` 已產生包含新版程式的 `external.module.js`，但目前視窗重載後工作台仍呈現舊版抽屜腳本。停止重複重載；持久載入與 Everforest Light 實際畫面尚未通過驗收。
+
+## 2026-12-12　編輯器圖示對齊與雙 AI 直欄
+
+- 透過已恢復的 `127.0.0.1:9223` 量到目前 `Codex` 與 `PLAN.md` 分頁圖示容器皆為 `30px` 高、膠囊為 `24px`；已在 Repo 的 `settings.json` 將偽元素與自訂圖示容器改為 `16px` 並置中。
+- `left-workflow-rail.js` 已加入 Agent／Codex 共用底座、滑動選中塊、其他原生面板獨立區及專案對話清單的底緣開啟指示線；Repo 與全域腳本 SHA-256 一致。全域 `settings.json` 已補入兩種圖示規則，保留 Repo 的 `__USERPROFILE__` 佔位符。
+- 在目前 IDE 即時套用同一 CSS 後，`Codex` 自訂圖示中心與分頁中心皆為 `y=50px`，`PLAN.md` 檔案圖示偽元素為 `16px` 且標籤中心亦為 `y=50px`。其他分頁類型與雙 AI 底座互動待執行 `Custom UI Style: Reload` 後驗收。
 
 ## 當前焦點
 -1. **左側常駐專案對話側欄、雙欄頂部對齊與直欄精簡重構（1:1 對齊右側 Explorer 層級）**（2026-12-11）：

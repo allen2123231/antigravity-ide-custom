@@ -2,7 +2,9 @@
   "workbench.colorTheme": "Nord",
   "workbench.preferredLightColorTheme": "Everforest Light",
   "window.autoDetectColorScheme": true,
+  "window.restoreWindows": "one",
   "workbench.sideBar.location": "right",
+  "workbench.editor.enablePreview": false,
   "workbench.auxiliaryActivityBar.location": "top",
   "workbench.secondarySideBar.showLabels": true,
   "antigravity.defaultGroupByNone": false,
@@ -754,6 +756,14 @@
       "display": "flex !important",
       "align-items": "center !important"
     },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab .monaco-icon-label::before": {
+      "height": "16px !important",
+      "align-self": "center !important"
+    },
+    ".monaco-workbench .part.editor > .content .tabs-container > .tab .monaco-icon-label-iconpath": {
+      "height": "16px !important",
+      "align-self": "center !important"
+    },
     ".monaco-workbench .part.editor > .content .tabs-container > .tab > .tab-actions": {
       "width": "20px !important",
       "height": "22px !important",
@@ -786,6 +796,12 @@
     },
     ".monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Open Codex Sidebar']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Open Preview to the Side']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Show Source']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Go Back']), .monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Go Forward'])": {
       "display": "none !important"
+    },
+    ".monaco-workbench .part.editor > .content .editor-group-container > .title .editor-actions .action-item:has([aria-label^='Split Editor'])": {
+      "display": "none !important"
+    },
+    ".monaco-workbench.nopanel:not(.noauxiliarybar) > div[data-agy-wv=\"editor\"] > iframe.webview[src*=\"extensionId=openai.chatgpt\"]": {
+      "height": "calc(100% - 5px) !important"
     },
     ".monaco-workbench .part.sidebar > .title": {
       "height": "30px !important",
@@ -885,16 +901,25 @@
       "max-width": "80% !important"
     },
     "html[data-codex-window-type=\"extension\"] [data-composer-layout][data-composer-surface-variant]": {
-      "background-color": "var(--agy-chat-surface) !important",
-      "outline": "1px solid var(--agy-chat-border) !important",
+      "background-color": "color-mix(in srgb, var(--vscode-editor-background, #2E3440) 95%, var(--vscode-foreground, #D8DEE9)) !important",
+      "outline": "1px solid color-mix(in srgb, var(--vscode-editor-background, #2E3440) 90.25%, var(--vscode-foreground, #D8DEE9)) !important",
       "outline-offset": "-1px !important",
       "border-radius": "16px !important"
+    },
+    "html[data-codex-window-type=\"extension\"] [data-composer-layout][data-composer-surface-variant] > [data-composer-body] > [data-composer-attachments]:empty": {
+      "padding-block": "0 !important"
+    },
+    "html[data-codex-window-type=\"extension\"] [data-composer-layout][data-composer-surface-variant] [data-composer-footer-responsive][data-composer-rows=\"stacked\"]": {
+      "padding-block-end": "6px !important"
+    },
+    "html[data-codex-window-type=\"extension\"] [data-composer-layout][data-composer-surface-variant]:has(> [data-composer-body] > [data-composer-attachments]:empty) [data-composer-footer-responsive][data-composer-rows=\"stacked\"] [data-codex-composer]": {
+      "padding-block-start": "12px !important"
     },
     "html[data-codex-window-type=\"extension\"] [class~=\"group/user-message\"] > .bg-user-message .text-size-chat, html[data-codex-window-type=\"extension\"] [data-composer-layout][data-composer-surface-variant] .ProseMirror[contenteditable=\"true\"]": {
       "font-size": "14px !important"
     },
     "html[data-codex-window-type=\"extension\"] body[data-vscode-theme-kind] [data-request-input-activity-root]:has([data-thread-user-message-navigation-content])": {
-      "--agy-codex-nav-gutter": "clamp(0px, calc(100vw - 252px), 56px)",
+      "--agy-codex-nav-gutter": "clamp(0px, calc((100vw - 450px) * 0.4), 56px)",
       "--agy-codex-nav-footer-padding": "clamp(8px, calc(100vw - 252px), 16px)",
       "--agy-codex-wide-inset": "clamp(0px, calc(100vw - 1040px), 8px)",
       "--agy-codex-scrollbar-width": "10px"
@@ -939,6 +964,38 @@
       "border": "calc(var(--agy-codex-wide-inset) / 8) solid var(--agy-chat-border)",
       "border-radius": "12px",
       "pointer-events": "none"
+    },
+    "[data-autoscroll-overlay-host]:has(> [data-testid=\"autoscroll-viewport\"] [data-testid=\"user-message\"]) > [data-testid=\"autoscroll-viewport\"]": {
+      "scroll-marker-group": "before",
+      "padding-inline-start": "32px !important",
+      "scroll-padding-block-start": "12px"
+    },
+    "[data-autoscroll-overlay-host] > [data-testid=\"autoscroll-viewport\"]::scroll-marker-group": {
+      "position": "absolute",
+      "inset-inline-start": "4px",
+      "inset-block-start": "50%",
+      "transform": "translateY(-50%)",
+      "display": "flex",
+      "flex-direction": "column",
+      "width": "22px",
+      "max-height": "75%",
+      "overflow-y": "auto",
+      "scrollbar-width": "none",
+      "z-index": "2"
+    },
+    "[data-testid=\"autoscroll-viewport\"] [data-testid=\"user-message\"]::scroll-marker": {
+      "content": "\"\" / \"\u8df3\u81f3\u4f7f\u7528\u8005\u8a0a\u606f\"",
+      "display": "block",
+      "box-sizing": "border-box",
+      "flex": "0 0 14px",
+      "width": "22px",
+      "border-radius": "5px",
+      "background": "radial-gradient(circle, currentColor 0 3px, transparent 3.5px) center / 100% 100% no-repeat",
+      "color": "var(--vscode-descriptionForeground, #9CA3AF)",
+      "cursor": "pointer"
+    },
+    "[data-testid=\"autoscroll-viewport\"] [data-testid=\"user-message\"]::scroll-marker:target-current, [data-testid=\"autoscroll-viewport\"] [data-testid=\"user-message\"]::scroll-marker:hover": {
+      "color": "var(--vscode-focusBorder, #88C0D0)"
     },
     "html:has(#jetski-frame), body:has(#jetski-frame)": {
       "background-color": "transparent !important",

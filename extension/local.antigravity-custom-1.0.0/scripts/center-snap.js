@@ -214,11 +214,13 @@
         const rightV = views[i + 1].rect;
         if (Math.abs(e.pageX - rightV.left) <= 14 && e.pageY >= leftV.top && e.pageY <= leftV.bottom) {
           const railEl = document.getElementById('agy-left-workflow-rail');
-          const railW = (i === 0 && wb && wb.classList.contains('noauxiliarybar') && railEl)
-            ? Math.round(railEl.getBoundingClientRect().width || 48)
-            : 0;
+          const fullscreen = wb?.classList.contains('noauxiliarybar');
+          const leftEdge = fullscreen && i === 0
+            ? Math.max(leftV.left, railEl?.getBoundingClientRect().right ?? edRect.left + 48)
+            : leftV.left;
+          const rightEdge = rightV.right - (fullscreen && Math.abs(rightV.right - edRect.right) <= 1 ? 6 : 0);
           activeDrag = {
-            stops: buildStops(leftV.left + railW, rightV.right, rightV.left, e.pageX, SPLIT_SNAP_POINTS),
+            stops: buildStops(leftEdge, rightEdge, rightV.left, e.pageX, SPLIT_SNAP_POINTS),
             guideRect: leftV,
             snappedStop: null
           };
@@ -292,7 +294,7 @@
     const style = document.createElement('style');
     style.id = SPLIT_STYLE_ID;
     style.textContent = `
-      #${SPLIT_HANDLE_ID}, #${SPLIT_POPOVER_ID} {
+      #${SPLIT_HANDLE_ID}, #agy-editor-split-ear, #${SPLIT_POPOVER_ID} {
         --agy-sp-pop-bg: rgba(46, 52, 64, 0.94);
         --agy-sp-pop-shadow: 0 14px 36px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.10);
         --agy-sp-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.05) 100%);
@@ -310,6 +312,8 @@
 
       body.vscode-light #${SPLIT_HANDLE_ID},
       body:has(.monaco-workbench.vs) #${SPLIT_HANDLE_ID},
+      body.vscode-light #agy-editor-split-ear,
+      body:has(.monaco-workbench.vs) #agy-editor-split-ear,
       body.vscode-light #${SPLIT_POPOVER_ID},
       body:has(.monaco-workbench.vs) #${SPLIT_POPOVER_ID} {
         --agy-sp-pop-bg: rgba(253, 246, 227, 0.96);
@@ -436,6 +440,68 @@
       #${SPLIT_HANDLE_ID}.is-ear-right.is-active .agy-sp-pill {
         width: 15px;
         border-color: var(--agy-sp-accent);
+      }
+
+      #agy-editor-split-ear {
+        position: fixed;
+        z-index: 2470;
+        width: 16px;
+        height: 54px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        transform: translate(-100%, -50%);
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        cursor: pointer;
+        user-select: none;
+        touch-action: none;
+        pointer-events: auto;
+        opacity: 1;
+        transition: opacity 160ms ease;
+      }
+
+      #agy-editor-split-ear.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+
+      #agy-editor-split-ear .agy-sp-pill {
+        width: 11px;
+        height: 44px;
+        border-radius: 999px 0 0 999px;
+        background: var(--agy-sp-glass-bg);
+        border: 1px solid var(--agy-sp-border);
+        border-right: none;
+        box-shadow: var(--agy-sp-glass-shadow);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        transition: width 150ms ease, background 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+      }
+
+      #agy-editor-split-ear .agy-sp-ear-icon {
+        display: inline-flex;
+        font-size: 12px;
+        color: var(--agy-sp-accent);
+        pointer-events: none;
+      }
+
+      #agy-editor-split-ear:hover .agy-sp-pill {
+        width: 15px;
+        border-color: var(--agy-sp-accent);
+        box-shadow: 0 0 12px var(--agy-sp-accent-glow), var(--agy-sp-glass-shadow);
+      }
+
+      .monaco-workbench.noauxiliarybar > div[data-agy-split-left-webview] {
+        max-width: var(--agy-split-left-width) !important;
+      }
+
+      .part.editor .editor-group-container[data-agy-excess-editor-group] {
+        visibility: hidden !important;
       }
 
       #${SPLIT_POPOVER_ID} {
@@ -617,6 +683,25 @@
         color: var(--agy-sp-accent);
         font-weight: 600;
       }
+
+      #${SPLIT_POPOVER_ID} .agy-sp-editor-split-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid var(--agy-sp-divider);
+      }
+
+      #${SPLIT_POPOVER_ID} .agy-sp-editor-split-row.is-hidden {
+        display: none;
+      }
+
+      #${SPLIT_POPOVER_ID} .agy-sp-btn:disabled {
+        opacity: 0.42;
+        cursor: default;
+        pointer-events: none;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -638,7 +723,7 @@
     }
     const m = /^agy-layout-state:([^:]+):([01]):([01])$/.exec(raw);
     if (!m) {
-      return { activeRight: 'code', hasCodex: false, hasReader: false };
+      return { activeRight: null, hasCodex: false, hasReader: false };
     }
     return {
       activeRight: m[1],
@@ -686,6 +771,30 @@
       }
     }
 
+    const editorGroups = edEl
+      ? Array.from(edEl.querySelectorAll('.editor-group-container'))
+        .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+        .filter((item) => item.rect.width > 20 && item.rect.height > 20)
+        .sort((a, b) => a.rect.left - b.rect.left)
+      : [];
+    const [leftGroup, rightGroup] = editorGroups;
+    const horizontalPair = editorGroups.length === 2 &&
+      Math.abs(leftGroup.rect.right - rightGroup.rect.left) <= 2 &&
+      Math.abs(leftGroup.rect.top - rightGroup.rect.top) <= 2;
+    const editorSplitBounds = horizontalPair ? {
+      left: auxHidden ? Math.max(leftGroup.rect.left, railEl?.getBoundingClientRect().right ?? edRect.left + railW) : leftGroup.rect.left,
+      right: rightGroup.rect.right - (auxHidden ? 6 : 0),
+      seam: leftGroup.rect.right
+    } : null;
+    let editorSplitRatio = null;
+    if (editorSplitBounds) {
+      const { left, right, seam } = editorSplitBounds;
+      const span = right - left;
+      if (span > 80) {
+        editorSplitRatio = (seam - left) / span;
+      }
+    }
+
     return {
       wb,
       wbRect,
@@ -697,8 +806,92 @@
       auxHidden,
       edHidden,
       leftMode,
-      currentRatio
+      currentRatio,
+      editorGroupCount: editorGroups.length,
+      isEditorSplit: horizontalPair,
+      editorGroups,
+      editorSplitBounds,
+      editorSplitRatio
     };
+  }
+
+  function canUseEditorSplit(m, rightState) {
+    return m.auxHidden && !m.edHidden && (m.isEditorSplit || rightState.activeRight === 'code');
+  }
+
+  function findEditorSplitSash(m) {
+    if (!m || !m.isEditorSplit || !m.edEl || m.editorGroups.length < 2) return null;
+    const targetX = m.editorGroups[0].rect.right;
+    const sashes = m.edEl.querySelectorAll('.monaco-sash.vertical');
+    let best = null;
+    let bestDist = Infinity;
+    for (const s of sashes) {
+      const r = s.getBoundingClientRect();
+      if (r.height < 40) continue;
+      const centerX = r.left + r.width / 2;
+      const d = Math.min(Math.abs(centerX - targetX), Math.abs(r.left - targetX));
+      if (d <= 18 && d < bestDist) {
+        best = s;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  function syncLeftEditorWebview(m) {
+    const leftGroup = m.auxHidden && m.isEditorSplit ? m.editorGroups[0].rect : null;
+    if (leftGroup) {
+      const width = leftGroup.width + 'px';
+      if (m.wb.style.getPropertyValue('--agy-split-left-width') !== width) {
+        m.wb.style.setProperty('--agy-split-left-width', width);
+      }
+    }
+    for (const overlay of m.wb.querySelectorAll(':scope > div:has(> iframe.webview)')) {
+      // 原生 Webview 有時會把左直欄的留白算進寬度，蓋到右欄。
+      const isLeftEditor = leftGroup &&
+        Math.abs(overlay.getBoundingClientRect().left - leftGroup.left) <= 1;
+      overlay.toggleAttribute('data-agy-split-left-webview', Boolean(isLeftEditor));
+    }
+  }
+
+  function applyEditorSplitRatio(ratio) {
+    const m = getWorkbenchMetrics();
+    if (!m.isEditorSplit || m.editorGroups.length < 2) return false;
+    const sash = findEditorSplitSash(m);
+    if (!sash) return false;
+
+    const { left, right, seam } = m.editorSplitBounds;
+    const sRect = sash.getBoundingClientRect();
+    const startX = Math.round(sRect.left + sRect.width / 2);
+    const targetX = startX + Math.round(left + (right - left) * ratio - seam);
+    const clientY = Math.round(sRect.top + sRect.height / 2);
+
+    suppressSnapDuringSyntheticDrag = true;
+    try {
+      const mkOpts = (x) => ({
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        button: 0,
+        buttons: 1,
+        clientX: x,
+        clientY
+      });
+      sash.dispatchEvent(new MouseEvent('mousedown', mkOpts(startX)));
+      window.dispatchEvent(new MouseEvent('mousemove', mkOpts(targetX)));
+      window.dispatchEvent(new MouseEvent('mouseup', {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        button: 0,
+        buttons: 0,
+        clientX: targetX,
+        clientY
+      }));
+    } finally {
+      suppressSnapDuringSyntheticDrag = false;
+    }
+    return true;
   }
 
   function findMainSash() {
@@ -811,10 +1004,38 @@
     pill.appendChild(earIcon);
     handle.appendChild(pill);
 
+    const rightSplitEar = document.createElement('button');
+    rightSplitEar.type = 'button';
+    rightSplitEar.id = 'agy-editor-split-ear';
+    rightSplitEar.className = 'is-hidden';
+    rightSplitEar.title = '點擊向右分屏顯示檔案／程式碼';
+    const rightSplitPill = document.createElement('div');
+    rightSplitPill.className = 'agy-sp-pill';
+    const rightSplitIcon = document.createElement('span');
+    rightSplitIcon.className = 'agy-sp-ear-icon codicon codicon-chevron-left';
+    rightSplitPill.appendChild(rightSplitIcon);
+    rightSplitEar.appendChild(rightSplitPill);
+
+    rightSplitEar.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const m = getWorkbenchMetrics();
+      if (!canUseEditorSplit(m, readBridgeLayoutState())) return;
+      closePopover();
+      if (m.isEditorSplit) {
+        triggerBridge('bridgeJoinEditorGroups');
+      } else if (m.editorGroupCount === 1) {
+        triggerBridge('bridgeSplitEditorRight');
+      }
+    });
+
     const popover = document.createElement('div');
     popover.id = SPLIT_POPOVER_ID;
 
-    let menuOpen = false;
+    let menuAnchor = null;
+    let pendingEditorRatio = null;
+    let pendingMainRatio = null;
+    let joinRequested = false;
     let hoverTimer = null;
     let closeTimer = null;
     let prevLayout = { leftMode: 'gemini', ratio: 0.42 };
@@ -825,6 +1046,7 @@
       const wb = document.querySelector('.monaco-workbench');
       const host = wb || document.body;
       if (handle.parentElement !== host) host.appendChild(handle);
+      if (rightSplitEar.parentElement !== host) host.appendChild(rightSplitEar);
       if (popover.parentElement !== host) host.appendChild(popover);
     }
 
@@ -838,21 +1060,17 @@
       }
     }
 
-    function restoreFromFullscreen() {
+    function restoreFromFullscreen(ratio = prevLayout.ratio) {
       const m = getWorkbenchMetrics();
       if (m.edHidden) {
-        triggerBridge('bridgeMaximizeAux');
-        closePopover();
-        return;
-      }
-      if (m.auxHidden) {
+        if (triggerBridge('bridgeMaximizeAux')) {
+          pendingMainRatio = { ratio, expiresAt: performance.now() + 2000 };
+        }
+      } else if (m.auxHidden) {
         const targetBridge = prevLayout.leftMode === 'codex' ? 'bridgeSplitLeftCodex' : 'bridgeSplitLeftGemini';
-        triggerBridge(targetBridge);
-        const targetRatio = prevLayout.ratio;
-        setTimeout(() => {
-          if (Number.isFinite(targetRatio)) applyMainSplitRatio(targetRatio);
-          scheduleSync();
-        }, 170);
+        if (triggerBridge(targetBridge)) {
+          pendingMainRatio = { ratio, expiresAt: performance.now() + 2000 };
+        }
       }
       closePopover();
     }
@@ -990,11 +1208,6 @@
         iconKind: 'codex',
         onClick: () => triggerRightSwitch('bridgeSplitRightCodex')
       });
-      const btnRightGeminiRead = createMenuBtn({
-        label: 'Gemini 讀',
-        iconKind: 'gemini',
-        onClick: () => triggerRightSwitch('bridgeSplitRightGemini')
-      });
       const btnRightCollapse = createMenuBtn({
         label: '收合右欄',
         iconKind: 'codicon-layout-sidebar-right-off',
@@ -1020,12 +1233,41 @@
 
       rightCol.appendChild(btnRightCode);
       rightCol.appendChild(btnRightCodex);
-      rightCol.appendChild(btnRightGeminiRead);
       rightCol.appendChild(btnRightCollapse);
 
       grid.appendChild(leftCol);
       grid.appendChild(rightCol);
       popover.appendChild(grid);
+
+      const editorSplitRow = document.createElement('div');
+      editorSplitRow.className = 'agy-sp-editor-split-row is-hidden';
+
+      const btnEditorSplitRight = createMenuBtn({
+        label: '向右分屏',
+        iconKind: 'codicon-split-horizontal',
+        isTop: true,
+        onClick: () => {
+          const m = getWorkbenchMetrics();
+          if (m.editorGroupCount === 1 && canUseEditorSplit(m, readBridgeLayoutState())) {
+            triggerBridge('bridgeSplitEditorRight');
+          }
+          closePopover();
+        }
+      });
+
+      const btnEditorJoin = createMenuBtn({
+        label: '合併單欄',
+        iconKind: 'codicon-chrome-restore',
+        isTop: true,
+        onClick: () => {
+          triggerBridge('bridgeJoinEditorGroups');
+          closePopover();
+        }
+      });
+
+      editorSplitRow.appendChild(btnEditorSplitRight);
+      editorSplitRow.appendChild(btnEditorJoin);
+      popover.appendChild(editorSplitRow);
 
       const footer = document.createElement('div');
       footer.className = 'agy-sp-footer';
@@ -1047,12 +1289,14 @@
         rb.addEventListener('click', (e) => {
           e.stopPropagation();
           const m = getWorkbenchMetrics();
-          if (m.auxHidden || m.edHidden) {
-            restoreFromFullscreen();
-            setTimeout(() => {
-              applyMainSplitRatio(item.ratio);
-              scheduleSync();
-            }, 220);
+          if (canUseEditorSplit(m, readBridgeLayoutState())) {
+            if (m.isEditorSplit) {
+              applyEditorSplitRatio(item.ratio);
+            } else if (m.editorGroupCount === 1 && triggerBridge('bridgeSplitEditorRight')) {
+              pendingEditorRatio = { ratio: item.ratio, expiresAt: performance.now() + 2000 };
+            }
+          } else if (m.auxHidden || m.edHidden) {
+            restoreFromFullscreen(item.ratio);
           } else {
             applyMainSplitRatio(item.ratio);
             setTimeout(scheduleSync, 60);
@@ -1076,21 +1320,24 @@
         btnLeftCollapse,
         btnRightCode,
         btnRightCodex,
-        btnRightGeminiRead,
         btnRightCollapse,
+        editorSplitRow,
+        btnEditorSplitRight,
+        btnEditorJoin,
+        footerLabel: fLabel,
         ratioBtns
       };
     }
 
-    function openPopover() {
-      menuOpen = true;
+    function openPopover(anchor = handle) {
+      menuAnchor = anchor;
       syncUI();
     }
 
     function closePopover() {
       clearTimeout(hoverTimer);
       clearTimeout(closeTimer);
-      menuOpen = false;
+      menuAnchor = null;
       popover.classList.remove('is-visible');
       handle.classList.remove('is-active');
     }
@@ -1103,14 +1350,28 @@
       }, 200);
     }
 
+    function enforceWorkbenchGroupLimit(m) {
+      const maxEditorGroups = m.auxHidden ? 2 : 1;
+      m.editorGroups.forEach(({ el }, index) => {
+        el.toggleAttribute('data-agy-excess-editor-group', index >= maxEditorGroups);
+      });
+      if (m.auxHidden || m.editorGroupCount <= 1) {
+        joinRequested = false;
+      } else if (!joinRequested) {
+        joinRequested = triggerBridge('bridgeJoinEditorGroups');
+      }
+    }
+
     function syncUI() {
       mountIntoWorkbench();
       if (!uiRefs) buildPopoverDom();
       const m = getWorkbenchMetrics();
       const rightState = readBridgeLayoutState();
+      const showEditorSplitControls = canUseEditorSplit(m, rightState);
 
       if (!m.wbRect || (!m.auxRect && !m.edRect)) {
         handle.classList.add('is-hidden');
+        rightSplitEar.classList.add('is-hidden');
         closePopover();
         return;
       }
@@ -1119,12 +1380,17 @@
 
       let handleX = 0;
       let handleY = 0;
+      handle.title = '停留展開分割切換選單 / 拖曳調整寬度';
 
       if (m.auxHidden) {
-        // 右側面板全屏：貼齊左側工作流直欄右緣中央
-        handle.classList.add('is-ear-left');
-        earIcon.className = 'agy-sp-ear-icon codicon codicon-chevron-right';
-        handleX = (m.wbRect.left || 0) + m.railW;
+        const codexFullscreen = rightState.activeRight === 'codex' && !m.edHidden;
+        handle.classList.add(codexFullscreen ? 'is-ear-right' : 'is-ear-left');
+        earIcon.className = 'agy-sp-ear-icon codicon ' +
+          (codexFullscreen ? 'codicon-chevron-left' : 'codicon-chevron-right');
+        handleX = codexFullscreen
+          ? Math.round(m.edRect.right - 6)
+          : m.wbRect.left + m.railW;
+        handle.title = '點擊展開左側 AI 面板並還原雙欄';
         handleY = m.edRect
           ? Math.round(m.edRect.top + 32 + Math.max(40, m.edRect.height - 36) / 2)
           : Math.round(m.wbRect.top + m.wbRect.height / 2);
@@ -1143,6 +1409,33 @@
       handle.style.left = handleX + 'px';
       handle.style.top = handleY + 'px';
 
+      if (showEditorSplitControls) {
+        rightSplitEar.classList.remove('is-hidden');
+        rightSplitEar.style.left = Math.round(m.edRect.right - 6) + 'px';
+        rightSplitEar.style.top = handleY + 'px';
+        rightSplitIcon.className = 'agy-sp-ear-icon codicon ' + (m.isEditorSplit ? 'codicon-chevron-right' : 'codicon-chevron-left');
+        rightSplitEar.title = m.isEditorSplit ? '點擊合併回單欄' : '點擊向右分屏顯示檔案／程式碼';
+        rightSplitEar.setAttribute('aria-label', rightSplitEar.title);
+      } else {
+        rightSplitEar.classList.add('is-hidden');
+        if (menuAnchor === rightSplitEar) closePopover();
+      }
+      syncLeftEditorWebview(m);
+
+      if (pendingEditorRatio) {
+        if (!showEditorSplitControls || performance.now() > pendingEditorRatio.expiresAt) {
+          pendingEditorRatio = null;
+        } else if (m.isEditorSplit && applyEditorSplitRatio(pendingEditorRatio.ratio)) {
+          pendingEditorRatio = null;
+        }
+      }
+      if (pendingMainRatio) {
+        if (performance.now() > pendingMainRatio.expiresAt ||
+            (m.editorGroupCount === 1 && applyMainSplitRatio(pendingMainRatio.ratio))) {
+          pendingMainRatio = null;
+        }
+      }
+
       // 更新選單內狀態高亮
       const effectiveRight = m.edHidden ? 'collapsed' : rightState.activeRight;
       uiRefs.btnDualGC.classList.toggle('is-selected', m.leftMode === 'gemini' && effectiveRight === 'codex');
@@ -1157,28 +1450,38 @@
 
       uiRefs.btnRightCode.classList.toggle('is-selected', effectiveRight === 'code');
       uiRefs.btnRightCodex.classList.toggle('is-selected', effectiveRight === 'codex');
-      uiRefs.btnRightGeminiRead.classList.toggle('is-selected', effectiveRight === 'gemini-read');
       uiRefs.btnRightCollapse.classList.toggle('is-selected', effectiveRight === 'collapsed');
 
+      uiRefs.editorSplitRow.classList.toggle('is-hidden', !showEditorSplitControls);
+      uiRefs.btnEditorSplitRight.disabled = m.editorGroupCount !== 1;
+      uiRefs.btnEditorJoin.disabled = !m.isEditorSplit;
+
+      const ratioIsForEditor = showEditorSplitControls;
+      if (uiRefs.footerLabel) {
+        uiRefs.footerLabel.textContent = ratioIsForEditor ? '分屏比例' : '寬度比例';
+      }
+      const activeRatio = ratioIsForEditor ? m.editorSplitRatio : m.currentRatio;
       for (const item of uiRefs.ratioBtns) {
-        const matched = !m.auxHidden && !m.edHidden && Number.isFinite(m.currentRatio) && Math.abs(m.currentRatio - item.ratio) <= 0.035;
+        const matched = Number.isFinite(activeRatio) && Math.abs(activeRatio - item.ratio) <= 0.035;
         item.btn.classList.toggle('is-selected', matched);
       }
 
-      if (!menuOpen) {
+      if (!menuAnchor) {
         popover.classList.remove('is-visible');
         handle.classList.remove('is-active');
         return;
       }
 
-      handle.classList.add('is-active');
+      handle.classList.toggle('is-active', menuAnchor === handle);
       const popW = 244;
       const popH = popover.offsetHeight || 236;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
 
       let leftPos = handleX + 14;
-      if (m.edHidden) {
+      if (menuAnchor === rightSplitEar) {
+        leftPos = rightSplitEar.getBoundingClientRect().left - popW - 4;
+      } else if (m.edHidden || handle.classList.contains('is-ear-right')) {
         leftPos = handleX - popW - 14;
       } else if (leftPos + popW > vw - 12) {
         leftPos = Math.max(56, handleX - popW - 14);
@@ -1201,19 +1504,18 @@
     }
 
     // Hover Intent (220ms) & 防誤觸
-    handle.addEventListener('mouseenter', (e) => {
-      clearTimeout(closeTimer);
-      if (activeDrag || document.body.classList.contains('agy-pc-dragging-conv') || e.buttons !== 0) return;
-      clearTimeout(hoverTimer);
-      hoverTimer = setTimeout(() => {
-        if (activeDrag || document.body.classList.contains('agy-pc-dragging-conv')) return;
-        openPopover();
-      }, 220);
-    });
-
-    handle.addEventListener('mouseleave', () => {
-      scheduleClose();
-    });
+    for (const anchor of [handle, rightSplitEar]) {
+      anchor.addEventListener('mouseenter', (e) => {
+        clearTimeout(closeTimer);
+        if (activeDrag || document.body.classList.contains('agy-pc-dragging-conv') || e.buttons !== 0) return;
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(() => {
+          if (activeDrag || document.body.classList.contains('agy-pc-dragging-conv')) return;
+          openPopover(anchor);
+        }, 220);
+      });
+      anchor.addEventListener('mouseleave', scheduleClose);
+    }
 
     popover.addEventListener('mouseenter', () => {
       clearTimeout(hoverTimer);
@@ -1268,7 +1570,7 @@
           restoreFromFullscreen();
           return;
         }
-        if (menuOpen) closePopover();
+        if (menuAnchor) closePopover();
         else openPopover();
       };
 
@@ -1277,14 +1579,14 @@
     });
 
     window.addEventListener('mousedown', (e) => {
-      if (!menuOpen) return;
+      if (!menuAnchor) return;
       const t = e.target;
-      if (t instanceof Node && (handle.contains(t) || popover.contains(t))) return;
+      if (t instanceof Node && (menuAnchor.contains(t) || popover.contains(t))) return;
       closePopover();
     }, true);
 
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && menuOpen) {
+      if (e.key === 'Escape' && menuAnchor) {
         closePopover();
       }
     }, true);
@@ -1299,29 +1601,57 @@
         return;
       }
 
+      const ed = wb.querySelector('.part.editor');
+      const refreshLayout = () => {
+        enforceWorkbenchGroupLimit(getWorkbenchMetrics());
+        scheduleSync();
+      };
       if (typeof ResizeObserver === 'function') {
-        const ro = new ResizeObserver(scheduleSync);
+        const ro = new ResizeObserver(refreshLayout);
         ro.observe(wb);
         const aux = wb.querySelector('.part.auxiliarybar');
-        const ed = wb.querySelector('.part.editor');
         if (aux) ro.observe(aux);
-        if (ed) ro.observe(ed);
+        if (ed) {
+          ro.observe(ed);
+          let observedGroups = new Set();
+          const observeGroups = () => {
+            const groups = new Set(ed.querySelectorAll('.editor-group-container'));
+            for (const group of observedGroups) {
+              if (!groups.has(group)) ro.unobserve(group);
+            }
+            for (const group of groups) {
+              if (!observedGroups.has(group)) ro.observe(group);
+            }
+            observedGroups = groups;
+            refreshLayout();
+          };
+          const groupObserver = new MutationObserver((records) => {
+            const containsGroup = (node) => node instanceof Element &&
+              (node.matches('.editor-group-container') || node.querySelector('.editor-group-container'));
+            if (records.some(({ addedNodes, removedNodes }) =>
+              Array.from(addedNodes).some(containsGroup) || Array.from(removedNodes).some(containsGroup))) {
+              observeGroups();
+            }
+          });
+          groupObserver.observe(ed, { childList: true, subtree: true });
+          observeGroups();
+        }
       }
 
-      const mo = new MutationObserver(scheduleSync);
-      mo.observe(wb, { attributes: true, attributeFilter: ['class'] });
+      const mo = new MutationObserver(refreshLayout);
+      mo.observe(wb, { attributes: true, attributeFilter: ['class'], childList: true });
 
       const observeBridgeState = () => {
         const stateNode = document.getElementById('local.antigravity-custom.bridgeLayoutState');
         if (stateNode) {
           mo.observe(stateNode, { attributes: true, subtree: true, childList: true });
-          scheduleSync();
+          refreshLayout();
         } else {
           setTimeout(observeBridgeState, 400);
         }
       };
       observeBridgeState();
-      scheduleSync();
+      refreshLayout();
     };
 
     if (document.readyState === 'loading') {

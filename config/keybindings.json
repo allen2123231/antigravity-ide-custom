@@ -10,5 +10,9 @@
   {
     "key": "ctrl+alt+shift+down",
     "command": "antigravity.dynamic.conversation.selectNext"
+  },
+  {
+    "key": "ctrl+\\",
+    "command": "-workbench.action.splitEditorRight"
   }
 ]

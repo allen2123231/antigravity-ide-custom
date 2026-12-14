@@ -74,6 +74,9 @@
         --agy-rail-tip-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
         --agy-rail-tip-fg: #F2F5FA;
         --agy-rail-layout-on-fg: #DCE3EE;
+        --agy-rail-dock-bg: rgba(0, 0, 0, 0.18);
+        --agy-rail-dock-border: rgba(255, 255, 255, 0.06);
+        --agy-rail-dock-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.22);
         position: fixed;
         left: 0;
         top: 35px;
@@ -109,6 +112,9 @@
         --agy-rail-tip-shadow: 0 6px 18px rgba(60, 71, 77, 0.16);
         --agy-rail-tip-fg: #2D353B;
         --agy-rail-layout-on-fg: #2D353B;
+        --agy-rail-dock-bg: rgba(92, 106, 114, 0.08);
+        --agy-rail-dock-border: rgba(92, 106, 114, 0.12);
+        --agy-rail-dock-shadow: inset 0 1px 2px rgba(60, 71, 77, 0.08);
       }
 
       #${RAIL_ID} .agy-rail-top-stack,
@@ -125,6 +131,62 @@
         background: var(--agy-rail-divider);
         margin: 4px 0;
         flex-shrink: 0;
+      }
+
+      #${RAIL_ID} .agy-rail-ai-dock {
+        position: relative;
+        width: 34px;
+        padding: 2px;
+        margin: 4px auto;
+        border: 0;
+        border-radius: 11px;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        background: var(--agy-rail-dock-bg);
+        box-shadow: inset 0 0 0 1px var(--agy-rail-dock-border), var(--agy-rail-dock-shadow);
+      }
+
+      #${RAIL_ID} .agy-rail-ai-thumb {
+        position: absolute;
+        left: 2px;
+        top: 2px;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        pointer-events: none;
+        z-index: 0;
+        box-sizing: border-box;
+        background: var(--agy-rail-active-bg);
+        border: 1px solid var(--agy-rail-active-border);
+        box-shadow: var(--agy-rail-active-shadow);
+        transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 140ms ease;
+      }
+
+      #${RAIL_ID} .agy-rail-ai-thumb.is-hidden {
+        opacity: 0;
+      }
+
+      #${RAIL_ID} .agy-rail-ai-dock > .agy-rail-btn {
+        width: 30px;
+        height: 30px;
+        margin: 0;
+        border-radius: 9px;
+        position: relative;
+        z-index: 1;
+      }
+
+      #${RAIL_ID} .agy-rail-ai-dock > .agy-rail-btn.is-active {
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+        color: var(--agy-rail-fg);
+      }
+
+      #${RAIL_ID} .agy-rail-ai-dock > .agy-rail-btn:hover:not(.is-active) {
+        background: var(--agy-rail-hover);
       }
 
       #${RAIL_ID} .agy-rail-btn {
@@ -879,9 +941,9 @@
     middleGroup.className = 'agy-rail-group';
     appendItems(middleGroup, MIDDLE_ITEMS, registry);
 
-    topStack.appendChild(topFixedGroup);
     topStack.appendChild(panelGroup);
     topStack.appendChild(panelDivider);
+    topStack.appendChild(topFixedGroup);
     topStack.appendChild(middleGroup);
 
     const bottomGroup = document.createElement('div');
@@ -897,19 +959,39 @@
 
     function syncAuxPanelButtons(workbench) {
       const allTabs = readNativeAuxTabs();
-      const onlyAgent = allTabs.length === 1 && /agent/i.test(allTabs[0].label);
+      const onlyAgent = allTabs.length === 1 && /^Agent(?:\s*\(|$)/i.test(allTabs[0].label);
       const tabs = onlyAgent ? [] : allTabs;
       const hasTabs = tabs.length > 0;
       panelGroup.style.display = hasTabs ? 'flex' : 'none';
-      panelDivider.style.display = 'block';
+      panelDivider.style.display = hasTabs ? 'block' : 'none';
 
-      const sig = tabs.map(t => `${t.label}|${t.codicons.join('.')}|${t.isUriIcon}|${t.maskImage}`).join('||');
+      const agentTab = tabs.find(tab => /^Agent(?:\s*\(|$)/i.test(tab.label));
+      const codexTab = tabs.find(tab => /codex/i.test(tab.label));
+      const hasAiDock = !!agentTab && !!codexTab;
+      const orderedTabs = hasAiDock
+        ? [agentTab, codexTab, ...tabs.filter(tab => tab !== agentTab && tab !== codexTab)]
+        : tabs;
+
+      const sig = orderedTabs.map(t => `${t.label}|${t.codicons.join('.')}|${t.isUriIcon}|${t.maskImage}`).join('||');
       if (sig !== lastPanelSig) {
         lastPanelSig = sig;
         panelGroup.textContent = '';
         dynamicEntries = [];
 
-        tabs.forEach((tab, idx) => {
+        const aiDock = hasAiDock ? document.createElement('div') : null;
+        if (aiDock) {
+          aiDock.className = 'agy-rail-ai-dock';
+          const thumb = document.createElement('span');
+          thumb.className = 'agy-rail-ai-thumb is-hidden';
+          thumb.setAttribute('aria-hidden', 'true');
+          aiDock.appendChild(thumb);
+          panelGroup.appendChild(aiDock);
+        }
+        const otherPanels = document.createElement('div');
+        otherPanels.className = 'agy-rail-group agy-rail-other-panels';
+        panelGroup.appendChild(otherPanels);
+
+        orderedTabs.forEach((tab) => {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'agy-rail-btn';
@@ -942,7 +1024,7 @@
             e.preventDefault();
             e.stopPropagation();
             const currentTabs = readNativeAuxTabs();
-            const current = currentTabs[idx] || currentTabs.find(x => x.label === tab.label);
+            const current = currentTabs.find(x => x.label === tab.label);
             const curWb = document.querySelector('.monaco-workbench');
             const isHidden = !!curWb && curWb.classList.contains('noauxiliarybar');
 
@@ -954,7 +1036,7 @@
             if (isHidden) {
               toggleAuxiliaryBar(btn);
               setTimeout(() => {
-                const refreshed = readNativeAuxTabs()[idx] || readNativeAuxTabs().find(x => x.label === tab.label);
+                const refreshed = readNativeAuxTabs().find(x => x.label === tab.label);
                 if (refreshed && !refreshed.nativeItem.classList.contains('checked')) {
                   refreshed.nativeLabel.click();
                 }
@@ -969,13 +1051,13 @@
             }
           });
 
-          panelGroup.appendChild(btn);
-          dynamicEntries.push({ btn, badge });
+          (aiDock && (tab === agentTab || tab === codexTab) ? aiDock : otherPanels).appendChild(btn);
+          dynamicEntries.push({ tab, btn, badge });
         });
       }
 
       const aiOpen = !workbench.classList.contains('noauxiliarybar');
-      tabs.forEach((tab, idx) => {
+      orderedTabs.forEach((tab, idx) => {
         const entry = dynamicEntries[idx];
         if (!entry) return;
         entry.btn.classList.toggle('is-active', aiOpen && tab.checked);
@@ -987,6 +1069,12 @@
           entry.badge.classList.remove('is-visible');
         }
       });
+      const thumb = panelGroup.querySelector('.agy-rail-ai-thumb');
+      if (thumb) {
+        const activeAiIdx = orderedTabs.findIndex((tab, idx) => idx < 2 && tab.checked);
+        thumb.style.transform = `translate3d(0, ${Math.max(0, activeAiIdx) * 32}px, 0)`;
+        thumb.classList.toggle('is-hidden', !aiOpen || activeAiIdx < 0);
+      }
     }
 
     let rafId = 0;
@@ -1107,7 +1195,7 @@
       const st = pc.getState();
       const open = !!st.isOpen && !!st.provider;
       entry.btn.classList.toggle('is-open', open);
-      entry.btn.classList.toggle('is-active', open);
+      entry.btn.classList.toggle('is-layout-on', open);
       if (entry.badge) {
         const count = st.provider === 'gemini' ? Number(st.runningCount) || 0 : 0;
         if (count > 0) {
@@ -1138,8 +1226,14 @@
         if (!(inner instanceof HTMLElement)) continue;
         const maxScroll = Math.max(0, inner.scrollWidth - inner.clientWidth);
         const hasOverflow = maxScroll > 2;
-        sc.classList.toggle('agy-ed-tabs-fade-left', hasOverflow && inner.scrollLeft > 2);
-        sc.classList.toggle('agy-ed-tabs-fade-right', hasOverflow && inner.scrollLeft < maxScroll - 2);
+        const nextLeft = hasOverflow && inner.scrollLeft > 2;
+        const nextRight = hasOverflow && inner.scrollLeft < maxScroll - 2;
+        if (sc.classList.contains('agy-ed-tabs-fade-left') !== nextLeft) {
+          sc.classList.toggle('agy-ed-tabs-fade-left', nextLeft);
+        }
+        if (sc.classList.contains('agy-ed-tabs-fade-right') !== nextRight) {
+          sc.classList.toggle('agy-ed-tabs-fade-right', nextRight);
+        }
       }
     }
 
@@ -1151,8 +1245,23 @@
     const editorPartEl = document.querySelector('.monaco-workbench .part.editor');
     if (editorPartEl) {
       setupSelectionNudgeObserver(editorPartEl);
-      editorPartEl.addEventListener('scroll', scheduleEditorTabsFade, true);
-      const edObs = new MutationObserver(scheduleEditorTabsFade);
+      editorPartEl.addEventListener('scroll', (e) => {
+        if (e.target instanceof Element && e.target.closest('.tabs-container, .tabs-and-actions-container')) {
+          scheduleEditorTabsFade();
+        }
+      }, true);
+      const edObs = new MutationObserver((records) => {
+        const relevant = records.some((record) => {
+          const t = record.target instanceof Element ? record.target : null;
+          if (!t || t.closest('.editor-container')) return false;
+          if (record.type === 'attributes') {
+            if (t.matches('.monaco-scrollable-element')) return false;
+            return t.matches('.tab, .tabs-container, .tabs-and-actions-container, .editor-group-container, .title');
+          }
+          return !!t.closest('.title') || t.matches('.editor-group-container, .part.editor, .split-view-container, .split-view-view');
+        });
+        if (relevant) scheduleEditorTabsFade();
+      });
       edObs.observe(editorPartEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
       if (typeof ResizeObserver === 'function') {
         const edResizeObs = new ResizeObserver(scheduleEditorTabsFade);
@@ -1161,6 +1270,7 @@
     }
     const wbEl = document.querySelector('.monaco-workbench');
     let wvSyncRaf = 0;
+    let applyingOverlayClip = false;
     const observedOverlays = new WeakSet();
 
     function syncWebviewOverlayFrames() {
@@ -1181,7 +1291,9 @@
 
         if (!observedOverlays.has(child)) {
           observedOverlays.add(child);
-          const ovObs = new MutationObserver(scheduleWebviewSync);
+          const ovObs = new MutationObserver(() => {
+            if (!applyingOverlayClip) scheduleWebviewSync();
+          });
           ovObs.observe(child, { attributes: true, attributeFilter: ['style'] });
         }
 
@@ -1208,9 +1320,14 @@
           const insetBottom = Math.max(0, +(oRect.bottom - (compRect.bottom - 1)).toFixed(1));
           const insetLeft = Math.max(0, +(compRect.left + 1 - oRect.left).toFixed(1));
           const clipPath = `inset(${insetTop}px ${insetRight}px ${insetBottom}px ${insetLeft}px round 11px 0px 0px 11px)`;
-          if (child.getAttribute('data-agy-clip') !== clipPath || child.style.clipPath !== clipPath) {
-            child.style.setProperty('clip-path', clipPath, 'important');
-            child.setAttribute('data-agy-clip', clipPath);
+          if (child.getAttribute('data-agy-clip') !== clipPath || !child.style.clipPath) {
+            applyingOverlayClip = true;
+            try {
+              child.style.setProperty('clip-path', clipPath, 'important');
+              child.setAttribute('data-agy-clip', clipPath);
+            } finally {
+              applyingOverlayClip = false;
+            }
           }
           continue;
         }
@@ -1224,21 +1341,31 @@
             if (child.getAttribute('data-agy-wv') !== 'editor') {
               child.setAttribute('data-agy-wv', 'editor');
             }
-            if (child.getAttribute('data-agy-clip') !== edClip || child.style.clipPath !== edClip) {
-              child.style.setProperty('clip-path', edClip, 'important');
-              child.setAttribute('data-agy-clip', edClip);
+            if (child.getAttribute('data-agy-clip') !== edClip || !child.style.clipPath) {
+              applyingOverlayClip = true;
+              try {
+                child.style.setProperty('clip-path', edClip, 'important');
+                child.setAttribute('data-agy-clip', edClip);
+              } finally {
+                applyingOverlayClip = false;
+              }
             }
             const afterCs = getComputedStyle(matchedEd.el, '::after');
             const insetVal = `${afterCs.top} ${afterCs.right} ${afterCs.bottom} ${afterCs.left}`;
             const sig = [insetVal, afterCs.borderRadius, afterCs.borderTop, afterCs.borderRight, afterCs.borderBottom, afterCs.borderLeft].join('|');
             if (child.getAttribute('data-agy-frame-sig') !== sig) {
-              child.style.setProperty('--agy-wv-inset', insetVal);
-              child.style.setProperty('--agy-wv-radius', afterCs.borderRadius);
-              child.style.setProperty('--agy-wv-bt', afterCs.borderTop);
-              child.style.setProperty('--agy-wv-br', afterCs.borderRight);
-              child.style.setProperty('--agy-wv-bb', afterCs.borderBottom);
-              child.style.setProperty('--agy-wv-bl', afterCs.borderLeft);
-              child.setAttribute('data-agy-frame-sig', sig);
+              applyingOverlayClip = true;
+              try {
+                child.style.setProperty('--agy-wv-inset', insetVal);
+                child.style.setProperty('--agy-wv-radius', afterCs.borderRadius);
+                child.style.setProperty('--agy-wv-bt', afterCs.borderTop);
+                child.style.setProperty('--agy-wv-br', afterCs.borderRight);
+                child.style.setProperty('--agy-wv-bb', afterCs.borderBottom);
+                child.style.setProperty('--agy-wv-bl', afterCs.borderLeft);
+                child.setAttribute('data-agy-frame-sig', sig);
+              } finally {
+                applyingOverlayClip = false;
+              }
             }
           }
         }

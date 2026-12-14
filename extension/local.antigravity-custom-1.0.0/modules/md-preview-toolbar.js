@@ -30,10 +30,6 @@ function activate(context) {
       }
       await vscode.commands.executeCommand('markdown.showSource');
     }),
-    vscode.commands.registerCommand('mdPreviewToolbar.openFocusSplit', async () => {
-      await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
-      await vscode.commands.executeCommand('markdown.showPreviewToSide');
-    }),
     vscode.commands.registerCommand('mdPreviewToolbar.returnToAi', async () => {
       const activeInput = vscode.window.tabGroups.activeTabGroup?.activeTab?.input;
       if (!(activeInput instanceof vscode.TabInputCustom)) {

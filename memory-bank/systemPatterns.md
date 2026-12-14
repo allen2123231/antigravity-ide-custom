@@ -1,5 +1,29 @@
 # System Patterns：架構、檔案映射與關鍵避坑紀錄
 
+## 2026-12-14　Codex 左右側獨立狀態與同對話互斥守衛
+
+- `project-conversations.js` 的 `codex` 快照拆分 `leftActiveId`/`leftOpenSeq` 與 `rightActiveId`/`rightOpenSeq`/`rightTabThreadId`/`rightTabIsNew`/`rightHasTab`；`localStorage` 對應拆為作用中記憶鍵（`agy-pc-codex-left-active-v1:` / `agy-pc-codex-right-active-v1:`）與分頁清單鍵（`agy-pc-codex-left-tabs-v1:` / `agy-pc-codex-right-tabs-v1:`，初次載入從舊 `agy-pc-codex-tabs-v1:` 無重複遷移）。
+- 嚴禁左側 Sidebar Webview 與右側 Custom Editor Webview 同時開啟同一 Codex `threadId`（避免 `openai.chatgpt` `broadcastToAllViews()` 在串流時互搶重繪卡死）：前端透過 `codexTabsBySide` 與 `dedupeCodexSideTabs()` 確保左右 Codex 標籤列（含草稿分頁）嚴格零重複；當左側處於 Gemini 或收合狀態卻需避讓背景存活的左側 Codex Webview 時，後端依據前端傳入的 `leftPanelMode` 在避讓後立即呼叫 `restoreLeftPanelMode()` 切回 Gemini（`agyCodexHandoff.focusAgentSidebar`）或收合側欄，避免左側意外跳回 Codex。
+- 左側 Codex 冷啟動採等待 `div[data-agy-wv="aux"] iframe.webview` 掛載後的兩階段冪等還原（`600ms` ＋ `3200ms`，避開 `openai.chatgpt` React 路由約 `2.2–4.1s` 的冷啟窗口，使用者先操作則立即取消）；右側偵測到 `rightTabIsNew === true` 且未綁定對話時於 `350ms` 自動還原至上次右側對話（自動排除左側佔用 ID）。
+
+## 2026-12-13　檔案分頁、Codex 側欄還原與 Markdown 圖表
+
+- 全域 `workbench.editor.enablePreview: false` 關閉檔案的可替換預覽分頁，Explorer 開啟不同檔案時各自保留分頁。
+- Codex 左側還原以工作區的 `leftOpenSeq` 與最近一次左側對話 ID 判斷。舊版共享記憶仍可作為初次遷移備援。側欄連結先經 `vscode.env.asExternalUri` 加入視窗識別，再交由 `vscode.open` 導覽。
+- Markdown 原地預覽沿用 IDE 的 Markdown 預覽引擎，由 `bierner.markdown-mermaid` 的 Markdown 擴充介面渲染 Mermaid 程式碼區塊。全域安裝腳本從 `extensionPack` 讀取所需套件。
+
+## 2026-12-12　雙腦模式橋接與右側分頁
+
+- `layout-bridge.js` 將 `chatgpt.conversationEditor` 的 `TabInputCustom` 分類為 `codex`，橋接標籤維持 `agy-layout-state:<activeRight>:<hasCodex>:<hasReader>`。前端以 `aria-label` 的 `MutationObserver` 追蹤；左側為 Gemini 且 `hasCodex=1` 時啟用雙區段。
+- 右側 Codex 跳轉使用 `vscode.openWith(openai-codex://route/local/<uuid>, 'chatgpt.conversationEditor', { viewColumn, preserveFocus:false, preview:false })`；開新對話使用 `/extension/panel/new`。關閉舊分頁前需重新確認原 `Tab` 物件仍存在，因 `openWith` 可能直接替換它。
+- `#agy-pc-right-tabs` 依編輯器 `.title` 定位，`top=title.top`、`left=title.left+10`、`height=30px`、`width=title.width-editorActions.width-18`。只有右側作用中類型是 Codex 時隱藏原生捲動分頁列，切回程式碼立即移除隱藏 class。對話卡片以 `provider:id` 作 Keyed DOM 鍵值。
+
+## 2026-12-12　分頁圖示與雙 AI 底座幾何
+
+- 編輯器 `24px` 膠囊分頁：DevTools 實測 `.tab-label` 為 `22px`，但檔案圖示偽元素 `.monaco-icon-label::before` 與自訂圖示 `.monaco-icon-label-iconpath` 均繼承 `30px` 高度，超出膠囊。兩者統一設為 `16px` 並 `align-self: center`，保留既有檔案圖示來源、預覽斜體、釘選態與分頁淡出。
+- 左側直欄雙 AI 底座：外框 `34px`、內距 `2px`、圓角 `11px`；兩顆 `30px` 按鈕間距 `2px`、圓角 `9px`，滑塊在索引 `0/1` 對應 `translate3d(0, 0/32px, 0)`。底座邊框以 inset shadow 繪製，避免實體邊框多占 `1px` 而使滑塊與按鈕錯位。其他原生面板位於獨立容器，左側 Auxiliary Bar 收合時滑塊淡出。
+- `127.0.0.1:9223` 已恢復連線；尚須在 IDE 重載後量測全部分頁類型與雙主題畫面。
+
 ## 1. 全域檔案映射表
 
 | 元件 | 本機部署路徑 | 職責與載入方式 |
@@ -80,8 +104,23 @@
     - **解法**：後端 `fs.watch(ANTIGRAVITY_DIR)` 嚴格限定僅處理 `conversation_summaries.db` 與 `conversation_summaries.db-wal`（忽略 `-shm`／`-journal` 及註解目錄 `.tmp-*` 暫存檔），並以 SHA-1 快照雜湊去重與記憶體快取供 `/state` 與 `TreeView` 共用；前端 `project-conversations-drawer.js` 與 `reader-panel.js` 全面改為依 `data-conv-id`／`data-tab-id` 原地差量更新（`postMessage` 局部刷新與拖曳期間渲染鎖定），確保背景對話執行中亦零閃爍。
 13. **Explorer 外殼層級常駐側欄與並排 Webview 幾何連動（`#agy-pc-viewport` + `agy-pc-docked`）**
     - **智慧雙模與外殼層級**：以 `.part.auxiliarybar` 寬度（`>= 620px`）決定是否啟用停靠推擠並排（`agy-pc-docked`）。並排時計算 `effectiveDockW = clamp(dockWidth, 200, min(340, auxWidth - 48 - 320 - 6))` 並寫入 `--agy-pc-dock-width` 與 `--agy-pc-aux-width`；側欄本身直接融入 `--agy-shell`（無邊框、無卡片底色、起點 `y = 65` 齊平右側 `Explorer`），並於側欄與 Agent 卡片之間保留對稱 `6px` 留白，使 `.part.auxiliarybar > .content > .composite` 與 `div[data-agy-wv="aux"]` 維持完整 `12px 0 0 12px`（`11px 0 0 11px`）左圓角。右側 `.agy-pc-dock-resizer` 拖曳期間暫停 Webview `pointer-events`。當左側寬度 `< 620px` 時自動退化為常駐覆蓋模式；切去其他面板時僅暫時隱藏視覺而不重設 `uiState.isOpen`，切回 `Agent` 即自動恢復常駐展開。
+14. **防止瀏覽器注入腳本的每幀 `MutationObserver` 死迴圈與多視窗同時還原**
+    - **CSSOM `clip-path` 正規化陷阱**：Chromium 讀回 `el.style.clipPath` 時會將 `0px`／重複圓角縮寫正規化，造成 `el.style.clipPath !== clipPath` 永遠為 `true`。搭配監聽 `style` 的 `ovObs` 會形成每幀重算 GPU 遮罩的死迴圈；改以 `data-agy-clip` 字串比對、僅在 `!el.style.clipPath` 時補寫，並以 `applyingOverlayClip` 旗標保護。
+    - **觀察器內禁先 `remove` 再 `add` 同一 class 與無過濾子樹監聽**：在 `MutationObserver` 觸發的函式內先對目標移除 class 再立刻加回（如 `positionRightTabsBar()` 的 `.agy-pc-right-codex-active`），即使最終類別沒變仍會產生兩筆 `attributes` 異動而自我喚醒成死迴圈；應先算出目標再差量切換。監聽 `.part.editor` 時務必過濾 `.editor-container` 內部編輯器與 `.monaco-scrollable-element` 捲動雜訊，避免游標／語法高頻異動拖垮渲染執行緒。
+    - **視窗還原上限**：設定 `"window.restoreWindows": "one"`，避免多視窗殘留在 `storage.json` 時一啟動就同時拉起多個實例疊加負載。
 
 ## Codex 指令與介面整合
+
+### 對話輸入區幾何
+
+Codex 輸入框比照 Gemini 原生樣式，以 IDE 背景色混入 5% 前景色作為底色，混入 9.75% 前景色作為框線。空附件列不保留垂直內距，堆疊版型調整工具列與輸入文字內距，使空白輸入框高約 82px，文字增加時仍可伸展。
+
+Gemini 的 `autoscroll-viewport` 使用 Chromium 原生 `scroll-marker-group`，每則已呈現的 `user-message` 產生一個可跳轉的圓點，並用 `:target-current` 標示目前位置。
+
+當左側面板開啟且下方面板關閉時，Codex 編輯器 iframe 高度扣除 5 CSS px，使左右輸入區落在同一基線。Codex 對話導覽留白使用欄寬依比例增加，最大 56px，讓窄欄能騰出更多空間給訊息與輸入區。
+
+### 右側單一編輯器群組
+`settings.json` 隱藏所有編輯器標題列的 `Split Editor` 動作，`keybindings.json` 解除 `Ctrl+\\` 對 `workbench.action.splitEditorRight` 的繫結；Markdown 工具列移除 `openFocusSplit` 並只提供原地預覽。`layout-bridge.js` 透過 `tabGroups.onDidChangeTabGroups` 偵測群組數超過一個後排程 `workbench.action.joinAllGroups`，合併期間以旗標避免重入。程式碼與 Codex 仍可在同一群組內切換分頁。
 
 modules/codex-handoff.js 註冊 agyCodexHandoff 指令。計畫檔優先採用目前 Markdown，其次取第一個工作區的 .codex/PLAN.md。Ctrl+Alt+Enter 附掛計畫與準備剪貼簿提示詞，Ctrl+Alt+X 開啟 Codex 側欄，Ctrl+Alt+Shift+X 開啟編輯器分頁。Shift+點擊 @ 經 bridgeSendToCodex 傳送目前選取段落或檔案。直欄切換至 Codex 前收起對話抽屜，透過 bridgeOpenCodex 聚焦側欄；展開專案對話前先選取 Agent。原生 URI 圖示保留固定遮罩尺寸，膠囊短名稱繪於父元素，避免被 SVG 遮罩裁掉。Webview 依所在卡片套用 aux 或 editor 裁切與編輯器細框。
 

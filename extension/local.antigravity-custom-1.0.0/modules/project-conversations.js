@@ -288,11 +288,117 @@ function activate(context) {
   let manualActiveSetAtMs = 0;
   let codexManualActiveId = '';
   let codexManualOpenSeq = 0;
+  let codexLeftActiveId = '';
+  let codexLeftOpenSeq = 0;
+  let codexRightActiveId = '';
+  let codexRightOpenSeq = 0;
+  let lastObservedRightTabKey = '';
+  let conflictGuardInFlight = false;
+  let lastKnownLeftPanelMode = 'gemini';
   let codexPromotedSeq = 0;
   let codexPromotedId = '';
   let cachedSnapshot = null;
   let lastDataSig = '';
   let treeDirty = false;
+
+  const CODEX_UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+  async function restoreLeftPanelMode(mode) {
+    try {
+      if (mode === 'gemini') {
+        await vscode.commands.executeCommand('agyCodexHandoff.focusAgentSidebar');
+      } else if (mode === 'collapsed') {
+        await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
+      }
+    } catch (_) {
+      // 忽略還原側欄指令錯誤
+    }
+  }
+
+  function inspectRightCodexTabs() {
+    const found = findRightCodexTabs();
+    const activeTab = vscode.window.tabGroups?.activeTabGroup?.activeTab;
+    const picked = found.find(({ tab }) => tab === activeTab) || found[0] || null;
+    if (!picked) {
+      return { hasTab: false, isActive: false, threadId: '', isNewPanel: false };
+    }
+    const { tab } = picked;
+    const threadId = extractCodexThreadIdFromTab(tab);
+    const isNewPanel = tab.input instanceof vscode.TabInputCustom &&
+      tab.input.uri?.scheme === 'openai-codex' &&
+      tab.input.uri?.path === '/extension/panel/new';
+    return {
+      hasTab: true,
+      isActive: tab === activeTab,
+      threadId,
+      isNewPanel: Boolean(isNewPanel)
+    };
+  }
+
+  async function ensureCodexExtensionActive() {
+    try {
+      const ext = vscode.extensions.getExtension('openai.chatgpt');
+      if (ext && !ext.isActive) {
+        await ext.activate();
+      }
+    } catch (_) {
+      // 忽略啟動異常，交由後續命令處理
+    }
+  }
+
+  function pickAlternativeCodexId(excludeIds = [], preferredIds = []) {
+    if (!cachedSnapshot) {
+      refreshDataSnapshot();
+    }
+    const excluded = new Set((Array.isArray(excludeIds) ? excludeIds : []).filter(Boolean));
+    const codexSnap = cachedSnapshot?.codex || { projectConversations: [], otherConversations: [] };
+    const projectList = Array.isArray(codexSnap.projectConversations) ? codexSnap.projectConversations : [];
+    const otherList = Array.isArray(codexSnap.otherConversations) ? codexSnap.otherConversations : [];
+    const allById = new Map();
+    for (const item of [...projectList, ...otherList]) {
+      if (item && item.id && !allById.has(item.id)) {
+        allById.set(item.id, item);
+      }
+    }
+    if (Array.isArray(preferredIds)) {
+      for (const pid of preferredIds) {
+        if (pid && !excluded.has(pid) && allById.has(pid)) {
+          return pid;
+        }
+      }
+    }
+    for (const item of projectList) {
+      if (item && item.id && !item.archived && !excluded.has(item.id)) {
+        return item.id;
+      }
+    }
+    for (const item of [...projectList, ...otherList]) {
+      if (item && item.id && !excluded.has(item.id)) {
+        return item.id;
+      }
+    }
+    return '';
+  }
+
+  function syncCodexSnapshotMeta() {
+    if (!cachedSnapshot) return;
+    const rightInfo = inspectRightCodexTabs();
+    const rightActiveId = rightInfo.threadId || (rightInfo.hasTab ? codexRightActiveId : '');
+    Object.assign(cachedSnapshot.codex, {
+      activeId: codexManualActiveId || rightActiveId || codexLeftActiveId || '',
+      manualOpenSeq: codexManualOpenSeq,
+      leftActiveId: codexLeftActiveId,
+      leftOpenSeq: codexLeftOpenSeq,
+      rightActiveId,
+      rightOpenSeq: codexRightOpenSeq,
+      rightTabThreadId: rightInfo.threadId,
+      rightTabIsNew: Boolean(rightInfo.hasTab && rightInfo.isNewPanel),
+      rightHasTab: Boolean(rightInfo.hasTab),
+      promotedId: codexPromotedId,
+      promotedSeq: codexPromotedSeq
+    });
+    lastDataSig = computeSnapshotSignature(cachedSnapshot);
+  }
 
   function refreshDataSnapshot() {
     const workspaceFsPaths = getWorkspacePaths();
@@ -319,9 +425,23 @@ function activate(context) {
       console.warn('[project-conversations] Codex 快照讀取失敗', error.message);
       if (cachedSnapshot?.workspaceKey === data.workspaceKey) codexData = cachedSnapshot.codex;
     }
+    const rightInfo = inspectRightCodexTabs();
+    if (rightInfo.threadId) {
+      codexRightActiveId = rightInfo.threadId;
+    } else if (!rightInfo.hasTab) {
+      codexRightActiveId = '';
+    }
+    const rightActiveId = rightInfo.threadId || (rightInfo.hasTab ? codexRightActiveId : '');
     const codex = {
-      activeId: codexManualActiveId || codexData?.recentViewedId || codexData?.activeId || '',
+      activeId: codexManualActiveId || rightActiveId || codexLeftActiveId || codexData?.recentViewedId || codexData?.activeId || '',
       manualOpenSeq: codexManualOpenSeq,
+      leftActiveId: codexLeftActiveId,
+      leftOpenSeq: codexLeftOpenSeq,
+      rightActiveId,
+      rightOpenSeq: codexRightOpenSeq,
+      rightTabThreadId: rightInfo.threadId,
+      rightTabIsNew: Boolean(rightInfo.hasTab && rightInfo.isNewPanel),
+      rightHasTab: Boolean(rightInfo.hasTab),
       promotedSeq: codexPromotedSeq,
       promotedId: codexPromotedId,
       workspaceKey: data.workspaceKey,
@@ -433,13 +553,53 @@ function activate(context) {
     syncBridgeLabel();
   }
 
-  async function openLeftCodexConversation(threadId, promote = false) {
-    if (typeof threadId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(threadId)) {
+  async function newLeftCodexConversation({ skipNotify = false } = {}) {
+    await ensureCodexExtensionActive();
+    await vscode.commands.executeCommand('chatgpt.openSidebar');
+    await vscode.commands.executeCommand('chatgpt.newChat');
+    codexLeftActiveId = '';
+    codexLeftOpenSeq += 1;
+    if (cachedSnapshot) {
+      syncCodexSnapshotMeta();
+    }
+    if (!skipNotify) {
+      notifyAllViews({ force: true });
+    }
+  }
+
+  async function openLeftCodexConversation(threadId, promote = false, options = {}) {
+    if (typeof threadId !== 'string' || !CODEX_UUID_RE.test(threadId)) {
       throw new Error('無效的 Codex 對話 ID。');
     }
+    let notice = '';
+    if (!options.skipConflictCheck) {
+      const rightInfo = inspectRightCodexTabs();
+      const rightOccupied = rightInfo.threadId || (rightInfo.hasTab ? codexRightActiveId : '');
+      if (rightInfo.hasTab && rightOccupied === threadId) {
+        const alt = pickAlternativeCodexId([threadId], options.preferredAltIds);
+        if (options.autoRestore) {
+          if (!alt) {
+            return { skipped: true, notice: '' };
+          }
+          threadId = alt;
+        } else if (alt) {
+          await openRightCodexConversation(alt, { skipConflictCheck: true, preserveFocus: true });
+          notice = '已避免兩側開啟同一 Codex 對話，已將右側切換至其他對話';
+        } else {
+          await newRightCodexConversation({ preserveFocus: true, skipNotify: true });
+          notice = '已避免兩側開啟同一 Codex 對話，已將右側切換為新對話';
+        }
+      }
+    }
+
+    await ensureCodexExtensionActive();
     await vscode.commands.executeCommand('chatgpt.openSidebar');
     const uri = vscode.Uri.parse(`${vscode.env.uriScheme}://openai.chatgpt/local/${encodeURIComponent(threadId)}`);
-    if (!(await vscode.env.openExternal(uri))) throw new Error('無法開啟 Codex 對話。');
+    // 將視窗識別附到連結，讓多視窗環境中的導覽回到這個工作區。
+    const windowUri = await vscode.env.asExternalUri(uri);
+    await vscode.commands.executeCommand('vscode.open', windowUri);
+    codexLeftActiveId = threadId;
+    codexLeftOpenSeq += 1;
     codexManualActiveId = threadId;
     codexManualOpenSeq += 1;
     if (promote) {
@@ -447,14 +607,149 @@ function activate(context) {
       codexPromotedSeq += 1;
     }
     if (cachedSnapshot) {
-      Object.assign(cachedSnapshot.codex, {
-        activeId: threadId, manualOpenSeq: codexManualOpenSeq,
-        promotedId: codexPromotedId, promotedSeq: codexPromotedSeq
-      });
-      lastDataSig = computeSnapshotSignature(cachedSnapshot);
+      syncCodexSnapshotMeta();
     }
     rev += 1;
     syncBridgeLabel();
+    return { skipped: false, notice };
+  }
+
+  function findRightCodexTabs() {
+    const found = [];
+    for (const group of vscode.window.tabGroups?.all || []) {
+      for (const tab of group.tabs || []) {
+        const input = tab.input;
+        if (input instanceof vscode.TabInputCustom &&
+            String(input.viewType || '').toLowerCase() === 'chatgpt.conversationeditor') {
+          found.push({ tab, group });
+        } else if (input instanceof vscode.TabInputWebview &&
+            /codex|chatgpt/i.test(`${input.viewType || ''} ${tab.label || ''}`)) {
+          found.push({ tab, group });
+        }
+      }
+    }
+    return found;
+  }
+
+  function extractCodexThreadIdFromTab(tab) {
+    const input = tab?.input;
+    if (!(input instanceof vscode.TabInputCustom) || input.uri?.scheme !== 'openai-codex') return '';
+    const match = /^\/local\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i.exec(input.uri.path || '');
+    return match ? match[1] : '';
+  }
+
+  async function focusRightCodexTab({ tab, group }) {
+    const index = group.tabs.indexOf(tab);
+    const column = group.viewColumn;
+    if (column === 1) await vscode.commands.executeCommand('workbench.action.focusFirstEditorGroup');
+    else if (column === 2) await vscode.commands.executeCommand('workbench.action.focusSecondEditorGroup');
+    else if (column === 3) await vscode.commands.executeCommand('workbench.action.focusThirdEditorGroup');
+    else await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+    if (index >= 0 && index < 9) {
+      await vscode.commands.executeCommand(`workbench.action.openEditorAtIndex${index + 1}`);
+    } else if (index >= 0) {
+      await vscode.commands.executeCommand('workbench.action.openEditorAtIndex', index);
+    }
+  }
+
+  async function openRightCodexConversation(threadId, options = {}) {
+    if (typeof threadId !== 'string' || !CODEX_UUID_RE.test(threadId)) {
+      throw new Error('無效的 Codex 對話 ID。');
+    }
+    const leftPanelMode = options.leftPanelMode || lastKnownLeftPanelMode || 'codex';
+    let notice = '';
+    let didAvoidLeft = false;
+    if (!options.skipConflictCheck && codexLeftActiveId && codexLeftActiveId === threadId) {
+      const alt = pickAlternativeCodexId([threadId], options.preferredAltIds);
+      if (options.autoRestore) {
+        if (!alt) {
+          return { skipped: true, notice: '' };
+        }
+        threadId = alt;
+      } else if (alt) {
+        await openLeftCodexConversation(alt, false, { skipConflictCheck: true });
+        didAvoidLeft = true;
+        if (leftPanelMode === 'codex') {
+          notice = '已避免兩側開啟同一 Codex 對話，已將左側切換至其他對話';
+        }
+      } else {
+        await newLeftCodexConversation({ skipNotify: true });
+        didAvoidLeft = true;
+        if (leftPanelMode === 'codex') {
+          notice = '已避免兩側開啟同一 Codex 對話，已將左側切換為新對話';
+        }
+      }
+    }
+
+    if (didAvoidLeft && leftPanelMode !== 'codex') {
+      await restoreLeftPanelMode(leftPanelMode);
+    }
+
+    const existingTabs = findRightCodexTabs();
+    const same = existingTabs.find(({ tab }) => extractCodexThreadIdFromTab(tab) === threadId);
+    if (same) {
+      if (!options.preserveFocus) {
+        await focusRightCodexTab(same);
+      }
+    } else {
+      const viewColumn = existingTabs[0]?.group?.viewColumn ?? vscode.ViewColumn.Active;
+      const uri = vscode.Uri.parse(`openai-codex://route/local/${encodeURIComponent(threadId)}`);
+      await vscode.commands.executeCommand('vscode.openWith', uri, 'chatgpt.conversationEditor', {
+        viewColumn, preserveFocus: Boolean(options.preserveFocus), preview: false
+      });
+    }
+    const latestCodexTabs = findRightCodexTabs();
+    let keptTarget = false;
+    const staleTabs = [];
+    for (const { tab } of latestCodexTabs) {
+      if (!keptTarget && extractCodexThreadIdFromTab(tab) === threadId) {
+        keptTarget = true;
+        continue;
+      }
+      staleTabs.push(tab);
+    }
+    if (staleTabs.length) await vscode.window.tabGroups.close(staleTabs, true);
+    codexRightActiveId = threadId;
+    codexRightOpenSeq += 1;
+    codexManualActiveId = threadId;
+    codexManualOpenSeq += 1;
+    if (cachedSnapshot) {
+      syncCodexSnapshotMeta();
+    }
+    rev += 1;
+    syncBridgeLabel();
+    return { skipped: false, notice };
+  }
+
+  async function newRightCodexConversation(options = {}) {
+    const existingTabs = findRightCodexTabs();
+    const viewColumn = existingTabs[0]?.group?.viewColumn ?? vscode.ViewColumn.Active;
+    const uri = vscode.Uri.parse('openai-codex://route/extension/panel/new');
+    await vscode.commands.executeCommand('vscode.openWith', uri, 'chatgpt.conversationEditor', {
+      viewColumn, preserveFocus: Boolean(options.preserveFocus), preview: false
+    });
+    const latestCodexTabs = findRightCodexTabs();
+    let keptTarget = false;
+    const staleTabs = [];
+    for (const { tab } of latestCodexTabs) {
+      const isNewPanel = tab.input instanceof vscode.TabInputCustom &&
+        tab.input.uri?.scheme === 'openai-codex' &&
+        tab.input.uri?.path === '/extension/panel/new';
+      if (!keptTarget && isNewPanel) {
+        keptTarget = true;
+        continue;
+      }
+      staleTabs.push(tab);
+    }
+    if (staleTabs.length) await vscode.window.tabGroups.close(staleTabs, true);
+    codexRightActiveId = '';
+    codexRightOpenSeq += 1;
+    if (cachedSnapshot) {
+      syncCodexSnapshotMeta();
+    }
+    if (!options.skipNotify) {
+      notifyAllViews({ force: true });
+    }
   }
 
   function notifyAllViews({ force = false } = {}) {
@@ -526,15 +821,51 @@ function activate(context) {
         const type = body && body.type;
         const id = body && body.id;
         const source = body?.provider === 'codex' ? 'codex' : 'gemini';
+        const target = body?.target === 'right' ? 'right' : 'left';
 
         if (type === 'archive' && source === 'codex') {
           res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ ok: false, error: 'Codex 對話請於 Codex 內管理封存' }));
           return;
         }
+        if (typeof body?.leftPanelMode === 'string' && body.leftPanelMode) {
+          lastKnownLeftPanelMode = body.leftPanelMode;
+        }
+        let actionNotice = '';
         if (type === 'open' && id) {
-          if (source === 'codex') await openLeftCodexConversation(id);
-          else await openLeftConversation(id);
+          const openOpts = {
+            autoRestore: Boolean(body.autoRestore),
+            preferredAltIds: Array.isArray(body.preferredAltIds) ? body.preferredAltIds : [],
+            leftPanelMode: typeof body.leftPanelMode === 'string' && body.leftPanelMode
+              ? body.leftPanelMode
+              : lastKnownLeftPanelMode
+          };
+          if (source === 'codex' && target === 'right') {
+            const ret = await openRightCodexConversation(id, openOpts);
+            actionNotice = ret?.notice || '';
+          } else if (source === 'codex') {
+            lastKnownLeftPanelMode = 'codex';
+            const ret = await openLeftCodexConversation(id, false, openOpts);
+            actionNotice = ret?.notice || '';
+          } else {
+            lastKnownLeftPanelMode = 'gemini';
+            await openLeftConversation(id);
+          }
+        } else if (type === 'bindActive' && id) {
+          if (source === 'codex' && CODEX_UUID_RE.test(id)) {
+            if (target === 'right') {
+              codexRightActiveId = id;
+              codexRightOpenSeq += 1;
+            } else {
+              codexLeftActiveId = id;
+              codexLeftOpenSeq += 1;
+            }
+            codexManualActiveId = id;
+            codexManualOpenSeq += 1;
+            if (cachedSnapshot) syncCodexSnapshotMeta();
+            rev += 1;
+            syncBridgeLabel();
+          }
         } else if (type === 'openReader' && id) {
           readerManager.open(id, source);
         } else if (type === 'archive' && id) {
@@ -542,10 +873,8 @@ function activate(context) {
           notifyAllViews({ force: true });
         } else if (type === 'newConversation') {
           if (source === 'codex') {
-            await vscode.commands.executeCommand('chatgpt.openSidebar');
-            await vscode.commands.executeCommand('chatgpt.newChat');
-            codexManualActiveId = '';
-            notifyAllViews({ force: true });
+            if (target === 'right') await newRightCodexConversation();
+            else await newLeftCodexConversation();
           } else {
             await vscode.commands.executeCommand('antigravity.startNewConversation');
           }
@@ -560,7 +889,7 @@ function activate(context) {
         }
 
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ ok: true, state: buildBridgeState() }));
+        res.end(JSON.stringify({ ok: true, notice: actionNotice, state: buildBridgeState() }));
         return;
       }
 
@@ -718,9 +1047,68 @@ function activate(context) {
   context.subscriptions.push(
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
       codexManualActiveId = '';
+      codexLeftActiveId = '';
+      codexLeftOpenSeq = 0;
+      codexRightActiveId = '';
+      codexRightOpenSeq = 0;
+      lastObservedRightTabKey = '';
       notifyAllViews({ force: true });
     })
   );
+
+  context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => {
+    const rightInfo = inspectRightCodexTabs();
+    const key = `${rightInfo.hasTab ? 1 : 0}:${rightInfo.isNewPanel ? 1 : 0}:${rightInfo.threadId}`;
+    if (key === lastObservedRightTabKey) return;
+    lastObservedRightTabKey = key;
+
+    if (rightInfo.threadId) {
+      codexRightActiveId = rightInfo.threadId;
+      codexRightOpenSeq += 1;
+      codexManualActiveId = rightInfo.threadId;
+      codexManualOpenSeq += 1;
+    } else if (!rightInfo.hasTab || rightInfo.isNewPanel) {
+      codexRightActiveId = '';
+    }
+
+    if (rightInfo.threadId && codexLeftActiveId && rightInfo.threadId === codexLeftActiveId && !conflictGuardInFlight) {
+      conflictGuardInFlight = true;
+      (async () => {
+        try {
+          const alt = pickAlternativeCodexId([rightInfo.threadId]);
+          if (alt) {
+            await openLeftCodexConversation(alt, false, { skipConflictCheck: true });
+          } else {
+            await newLeftCodexConversation({ skipNotify: true });
+          }
+          if (lastKnownLeftPanelMode !== 'codex') {
+            await restoreLeftPanelMode(lastKnownLeftPanelMode);
+            if (rightInfo.isActive) {
+              const latest = inspectRightCodexTabs();
+              const targetTab = findRightCodexTabs().find(({ tab }) => extractCodexThreadIdFromTab(tab) === rightInfo.threadId);
+              if (targetTab && latest.hasTab) {
+                await focusRightCodexTab(targetTab);
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('[project-conversations] Codex 衝突自動避讓失敗', err?.message || err);
+        } finally {
+          conflictGuardInFlight = false;
+          if (cachedSnapshot) syncCodexSnapshotMeta();
+          rev += 1;
+          syncBridgeLabel();
+        }
+      })();
+      return;
+    }
+
+    if (cachedSnapshot) {
+      syncCodexSnapshotMeta();
+    }
+    rev += 1;
+    syncBridgeLabel();
+  }));
 
   let debounceTimer = null;
   const scheduleRefresh = () => {

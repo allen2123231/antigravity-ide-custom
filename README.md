@@ -24,7 +24,7 @@
 
 ## 架構設計：2 套件黃金架構
 
-本專案將所有自製功能、注入腳本與主題整併為單一套件 `local.antigravity-custom`，並透過 `extensionPack` 宣告依賴官方市集版 `subframe7536.custom-ui-style`（保留上游注入引擎以確保 IDE 升級相容性）：
+本專案將自製功能、注入腳本與主題整併為 `local.antigravity-custom`。全域安裝會依 `extensionPack` 安裝 `subframe7536.custom-ui-style` 載入介面樣式，以及 `bierner.markdown-mermaid` 渲染 Markdown 預覽中的 Mermaid 圖表。
 
 ```text
 antigravity-ide-custom/
