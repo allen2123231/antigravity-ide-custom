@@ -5071,18 +5071,39 @@
       scheduleDrawerViewportSync();
     };
 
+    let syncAllGeometryRaf = 0;
+    const scheduleSyncAllGeometry = () => {
+      if (syncAllGeometryRaf) return;
+      syncAllGeometryRaf = requestAnimationFrame(() => {
+        syncAllGeometryRaf = 0;
+        syncAllGeometry();
+      });
+    };
+    onCleanup(() => {
+      if (syncAllGeometryRaf) {
+        cancelAnimationFrame(syncAllGeometryRaf);
+        syncAllGeometryRaf = 0;
+      }
+    });
+
     // 僅監聽頂部 Header 與側欄寬度變化，同步更新頂部分頁列與左側卡片抽屜視口
-    window.addEventListener('resize', syncAllGeometry, sig);
+    window.addEventListener('resize', scheduleSyncAllGeometry, sig);
     const wb = document.querySelector('.monaco-workbench');
     if (wb) {
-      const wbObs = new MutationObserver(syncAllGeometry);
+      const wbObs = new MutationObserver(scheduleSyncAllGeometry);
       wbObs.observe(wb, { attributes: true, attributeFilter: ['class'] });
       onCleanup(() => wbObs.disconnect());
     }
     const aux = document.querySelector('.part.auxiliarybar');
     const auxHeader = document.querySelector('.part.auxiliarybar > .header-or-footer');
     if (auxHeader) {
-      const headerObs = new MutationObserver(syncAllGeometry);
+      const headerObs = new MutationObserver((records) => {
+        const relevant = records.some((r) => {
+          const t = r.target instanceof Element ? r.target : null;
+          return !t || !t.closest(`#${TABS_ID}`);
+        });
+        if (relevant) scheduleSyncAllGeometry();
+      });
       headerObs.observe(auxHeader, {
         childList: true,
         subtree: true,
@@ -5092,7 +5113,7 @@
       onCleanup(() => headerObs.disconnect());
     }
     if (aux && typeof ResizeObserver === 'function') {
-      const resObs = new ResizeObserver(syncAllGeometry);
+      const resObs = new ResizeObserver(scheduleSyncAllGeometry);
       resObs.observe(aux);
       const auxTitle = aux.querySelector(':scope > .title');
       if (auxTitle) resObs.observe(auxTitle);

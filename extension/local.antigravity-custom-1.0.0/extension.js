@@ -6,13 +6,15 @@ const accountSwitcher = require('./modules/account-switcher');
 const layoutBridge = require('./modules/layout-bridge');
 
 const codexHandoff = require('./modules/codex-handoff');
+const stateGuard = require('./modules/state-guard');
 
 const modules = [
   { name: 'codex-handoff', mod: codexHandoff },
   { name: 'layout-bridge', mod: layoutBridge },
   { name: 'md-preview-toolbar', mod: mdPreviewToolbar },
   { name: 'project-conversations', mod: projectConversations },
-  { name: 'account-switcher', mod: accountSwitcher }
+  { name: 'account-switcher', mod: accountSwitcher },
+  { name: 'state-guard', mod: stateGuard }
 ];
 
 function activate(context) {

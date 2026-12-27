@@ -108,6 +108,9 @@
     - **CSSOM `clip-path` 正規化陷阱**：Chromium 讀回 `el.style.clipPath` 時會將 `0px`／重複圓角縮寫正規化，造成 `el.style.clipPath !== clipPath` 永遠為 `true`。搭配監聽 `style` 的 `ovObs` 會形成每幀重算 GPU 遮罩的死迴圈；改以 `data-agy-clip` 字串比對、僅在 `!el.style.clipPath` 時補寫，並以 `applyingOverlayClip` 旗標保護。
     - **觀察器內禁先 `remove` 再 `add` 同一 class 與無過濾子樹監聽**：在 `MutationObserver` 觸發的函式內先對目標移除 class 再立刻加回（如 `positionRightTabsBar()` 的 `.agy-pc-right-codex-active`），即使最終類別沒變仍會產生兩筆 `attributes` 異動而自我喚醒成死迴圈；應先算出目標再差量切換。監聽 `.part.editor` 時務必過濾 `.editor-container` 內部編輯器與 `.monaco-scrollable-element` 捲動雜訊，避免游標／語法高頻異動拖垮渲染執行緒。
     - **視窗還原上限**：設定 `"window.restoreWindows": "one"`，避免多視窗殘留在 `storage.json` 時一啟動就同時拉起多個實例疊加負載。
+15. **`google.google-antigravity` 工作區狀態膨脹導致同步 `jsdiff` 鎖死 Extension Host**
+    - **成因**：當 AI 在工作區編輯大型檔案（如 1 MB 級 i18n JSON）後未 Accept/Reject，會在 `%APPDATA%\Antigravity IDE\User\workspaceStorage\<hash>\state.vscdb` 的 `google.google-antigravity` 鍵下累積數 MB 的 `jetski.pendingInlineEdits` 與 `jetski.reviewedContents`。每次啟動 IDE 時，`agy/vscode/extension.js` 的 `handleAddAgentEdit` → `renderTextEdit` → `structuredPatch` 會在 Extension Host 主執行緒同步執行 `jsdiff`，導致 98–99.5% CPU 鎖死與 `No ptyHost heartbeat`。
+    - **解法**：關閉 Antigravity IDE 後備份該工作區 `state.vscdb`，將 `google.google-antigravity` 內的 `jetski.pendingInlineEdits` 歸零（`[]`）、清空 `jetski.reviewedContents`／`jetski.contentSnapshots`／`jetski.resolvedHunks`（保留 `lastConversationId`）並執行 `VACUUM`。此操作不影響磁碟上的任何原始碼檔案。
 
 ## Codex 指令與介面整合
 

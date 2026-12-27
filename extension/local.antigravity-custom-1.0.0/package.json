@@ -30,7 +30,9 @@
     "onCommand:agyCodexHandoff.sendContextToCodex",
     "onCommand:agyCodexHandoff.openCodexSidebar",
     "onCommand:agyCodexHandoff.openCodexSidePanel",
-    "onCommand:agyCodexHandoff.focusAgentSidebar"
+    "onCommand:agyCodexHandoff.focusAgentSidebar",
+    "onCommand:agyStateGuard.inspectNow",
+    "onCommand:agyStateGuard.cleanAndRestart"
   ],
   "contributes": {
     "themes": [
@@ -214,6 +216,14 @@
       {
         "command": "agyCodexHandoff.focusAgentSidebar",
         "title": "切換至 Gemini Agent 側欄"
+      },
+      {
+        "command": "agyStateGuard.inspectNow",
+        "title": "Antigravity: 檢查目前工作區狀態庫大小"
+      },
+      {
+        "command": "agyStateGuard.cleanAndRestart",
+        "title": "Antigravity: 清理膨脹的行內 Diff 快取並安全重啟 IDE"
       }
     ],
     "keybindings": [

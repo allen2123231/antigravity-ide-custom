@@ -1,6 +1,12 @@
 # Active Context：當前進度與待確認事項
 
-**最後更新**：2026-12-14
+**最後更新**：2026-12-15
+
+## 2026-12-15　緊急修復：Antigravity IDE 啟動卡死（`jetski.pendingInlineEdits` 同步 `jsdiff` 鎖死 Extension Host）
+
+- 透過 `exthost-*.cpuprofile` 與 `workspaceStorage` 盤點，定位出 `t3code` 工作區的 `state.vscdb` 膨脹至 **42.01 MB**（其中 `google.google-antigravity` 佔 **18.42 MB**：`jetski.reviewedContents` 12.28 MB ＋ `jetski.pendingInlineEdits` 6.11 MB，內含 5 個 1–1.5 MB 級 i18n JSON 檔），導致 IDE 啟動時在主執行緒對大檔跑同步 `jsdiff`（`handleAddAgentEdit` → `renderTextEdit` → `structuredPatch`），連續吃滿 98–99.5% CPU 鎖死 Extension Host 並觸發 `No ptyHost heartbeat`。
+- 已備份 `state.vscdb.bak-20261215-freeze-fix`，清除該工作區膨脹的 `jetski.pendingInlineEdits`／`jetski.reviewedContents`／`jetski.contentSnapshots`／`jetski.resolvedHunks`（保留 `lastConversationId`）並執行 `VACUUM`（`18.42 MB → 0.17 KB`，檔案 `42.01 MB → 64 KB`）；同時確認 `workbench.html` 無重複注入、`storage.json` 僅還原單一視窗。實機重啟 `t3code`（工作階段 `20261215T120831`）驗證 `renderer.log` 與 `main.log` 零 `UNRESPONSIVE`／零 `large extension state`／零 `ptyHost` 逾時。
+- 新增防呆模組 [state-guard.js](../extension/local.antigravity-custom-1.0.0/modules/state-guard.js) 並註冊 `agyStateGuard.inspectNow` 與 `agyStateGuard.cleanAndRestart` 指令：啟動後 8 秒與每 10 分鐘低負擔檢查目前工作區 `state.vscdb`（`google.google-antigravity >= 2 MB`、`pendingInlineEdits >= 1 MB` 或檔案 `>= 15 MB` 即預警），提供一鍵優雅關閉 IDE → 獨立 Node 接力備份（保留最新 2 份）＋清理 `jetski.*`＋`VACUUM` → 自動重開原工作區；已同步本機全域套件並通過語法、SHA-256 與模擬清理測試，待執行 `Developer: Reload Window` 啟用。
 
 ## 2026-12-14　雙 Codex 模式焦點跟隨（Focus-Follow）＆ 雙側狀態標示
 

@@ -1,5 +1,13 @@
 # Progress：功能里程碑清單
 
+## 2026-12-15　緊急修復：Antigravity IDE 工作區狀態庫膨脹與 Extension Host 卡死
+
+- [x] 分析 `exthost-*.cpuprofile` 確認 98–99.5% CPU 卡死於 `agy/vscode/extension.js` 的 `handleAddAgentEdit` → `renderTextEdit` → `structuredPatch` 同步 `jsdiff` 運算。
+- [x] 備份並清理 `t3code` 工作區 `workspaceStorage/c1b09607d7009c537b77acf71afe18d8/state.vscdb` 內 18.42 MB 的 `jetski.pendingInlineEdits`／`jetski.reviewedContents` 並執行 `VACUUM`（檔案由 `42.01 MB` 縮減至 `64 KB`）。
+- [x] 實機重啟 `Antigravity IDE`（`20261215T120831`）驗證零 `UNRESPONSIVE`、零 `large extension state`、零 `No ptyHost heartbeat`，且 `workbench.html` 注入無重複。
+- [x] 新增 `modules/state-guard.js` 狀態庫膨脹預警與一鍵安全清理重啟功能（`agyStateGuard.inspectNow` / `agyStateGuard.cleanAndRestart`），同步至全域擴充套件並通過語法、SHA-256 與模擬清理測試（3.91 MB → 12.0 KB，保留 `lastConversationId`）。
+- [ ] 待使用者於 Antigravity IDE 執行 `Developer: Reload Window` 載入新版 `local.antigravity-custom`。
+
 ## 2026-12-14　Codex 側欄不跳轉保護 ＆ 雙側標籤頁零重複
 
 - [x] 後端 [project-conversations.js](../extension/local.antigravity-custom-1.0.0/modules/project-conversations.js) 接收 `leftPanelMode`（`gemini` / `codex` / `collapsed` / `other`），避讓背景左側 Codex 後依 `restoreLeftPanelMode()` 立即還原非 Codex 面板並維持右側焦點，且不顯示左側切換 Toast。

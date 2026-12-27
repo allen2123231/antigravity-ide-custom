@@ -869,18 +869,30 @@
       const primary = nudge.querySelector('ul.primary');
       const dropdown = primary.querySelector('ul.dropdown');
       const editor = nudge.closest('.monaco-editor, .editor-group-container') || editorPart;
+      let fitting = false;
       function fit() {
-        const rect = primary.getBoundingClientRect();
-        if (!rect.width) return;
-        const bounds = editor.getBoundingClientRect();
-        const left = rect.left - (parseFloat(primary.style.getPropertyValue('--agy-nudge-offset')) || 0);
-        const clamped = Math.max(bounds.left + 4, Math.min(left, bounds.right - 4 - rect.width));
-        primary.style.setProperty('--agy-nudge-offset', (clamped - left) + 'px');
-        if (dropdown) {
-          dropdown.style.maxWidth = Math.max(0, bounds.width - 8) + 'px';
-          dropdown.style.boxSizing = 'border-box';
-          const width = dropdown.getBoundingClientRect().width;
-          dropdown.style.right = Math.min(0, clamped + rect.width - width - bounds.left - 4) + 'px';
+        if (fitting) return;
+        fitting = true;
+        try {
+          const rect = primary.getBoundingClientRect();
+          if (!rect.width) return;
+          const bounds = editor.getBoundingClientRect();
+          const left = rect.left - (parseFloat(primary.style.getPropertyValue('--agy-nudge-offset')) || 0);
+          const clamped = Math.max(bounds.left + 4, Math.min(left, bounds.right - 4 - rect.width));
+          const nextOffset = (clamped - left) + 'px';
+          if (primary.style.getPropertyValue('--agy-nudge-offset') !== nextOffset) {
+            primary.style.setProperty('--agy-nudge-offset', nextOffset);
+          }
+          if (dropdown) {
+            const nextMaxW = Math.max(0, bounds.width - 8) + 'px';
+            if (dropdown.style.maxWidth !== nextMaxW) dropdown.style.maxWidth = nextMaxW;
+            if (dropdown.style.boxSizing !== 'border-box') dropdown.style.boxSizing = 'border-box';
+            const width = dropdown.getBoundingClientRect().width;
+            const nextRight = Math.min(0, clamped + rect.width - width - bounds.left - 4) + 'px';
+            if (dropdown.style.right !== nextRight) dropdown.style.right = nextRight;
+          }
+        } finally {
+          fitting = false;
         }
       }
       const resize = new ResizeObserver(fit);
@@ -962,8 +974,10 @@
       const onlyAgent = allTabs.length === 1 && /^Agent(?:\s*\(|$)/i.test(allTabs[0].label);
       const tabs = onlyAgent ? [] : allTabs;
       const hasTabs = tabs.length > 0;
-      panelGroup.style.display = hasTabs ? 'flex' : 'none';
-      panelDivider.style.display = hasTabs ? 'block' : 'none';
+      const nextGroupDisplay = hasTabs ? 'flex' : 'none';
+      if (panelGroup.style.display !== nextGroupDisplay) panelGroup.style.display = nextGroupDisplay;
+      const nextDividerDisplay = hasTabs ? 'block' : 'none';
+      if (panelDivider.style.display !== nextDividerDisplay) panelDivider.style.display = nextDividerDisplay;
 
       const agentTab = tabs.find(tab => /^Agent(?:\s*\(|$)/i.test(tab.label));
       const codexTab = tabs.find(tab => /codex/i.test(tab.label));
@@ -1062,17 +1076,18 @@
         if (!entry) return;
         entry.btn.classList.toggle('is-active', aiOpen && tab.checked);
         if (tab.badgeText) {
-          entry.badge.textContent = tab.badgeText;
+          if (entry.badge.textContent !== tab.badgeText) entry.badge.textContent = tab.badgeText;
           entry.badge.classList.add('is-visible');
         } else {
-          entry.badge.textContent = '';
+          if (entry.badge.textContent !== '') entry.badge.textContent = '';
           entry.badge.classList.remove('is-visible');
         }
       });
       const thumb = panelGroup.querySelector('.agy-rail-ai-thumb');
       if (thumb) {
         const activeAiIdx = orderedTabs.findIndex((tab, idx) => idx < 2 && tab.checked);
-        thumb.style.transform = `translate3d(0, ${Math.max(0, activeAiIdx) * 32}px, 0)`;
+        const nextTransform = `translate3d(0, ${Math.max(0, activeAiIdx) * 32}px, 0)`;
+        if (thumb.style.transform !== nextTransform) thumb.style.transform = nextTransform;
         thumb.classList.toggle('is-hidden', !aiOpen || activeAiIdx < 0);
       }
     }
@@ -1089,8 +1104,10 @@
       const bottomPx = statusbar && statusbar.offsetParent !== null
         ? Math.round(statusbar.getBoundingClientRect().height)
         : 0;
-      rail.style.top = `${topPx}px`;
-      rail.style.bottom = `${bottomPx}px`;
+      const nextTop = `${topPx}px`;
+      const nextBottom = `${bottomPx}px`;
+      if (rail.style.top !== nextTop) rail.style.top = nextTop;
+      if (rail.style.bottom !== nextBottom) rail.style.bottom = nextBottom;
 
       syncAuxPanelButtons(workbench);
 
@@ -1103,8 +1120,8 @@
           }
         }
         if (typeof entry.item.getIcon === 'function') {
-          const nextIcon = entry.item.getIcon(workbench);
-          entry.icon.className = `codicon ${nextIcon}`;
+          const nextIcon = `codicon ${entry.item.getIcon(workbench)}`;
+          if (entry.icon.className !== nextIcon) entry.icon.className = nextIcon;
         }
         if (typeof entry.item.isActive === 'function') {
           entry.btn.classList.toggle('is-active', !!entry.item.isActive(workbench));
@@ -1124,15 +1141,33 @@
     const wbObserver = new MutationObserver(scheduleSync);
     wbObserver.observe(wb, { attributes: true, attributeFilter: ['class'] });
 
-    const auxEl = document.querySelector('.monaco-workbench .part.auxiliarybar');
-    if (auxEl) {
+    const auxHeaderEl = document.querySelector('.monaco-workbench .part.auxiliarybar > .header-or-footer');
+    if (auxHeaderEl) {
       const auxObserver = new MutationObserver(scheduleSync);
-      auxObserver.observe(auxEl, {
+      auxObserver.observe(auxHeaderEl, {
         childList: true,
         subtree: true,
         attributes: true,
         attributeFilter: ['class', 'style', 'aria-label']
       });
+    } else {
+      const auxEl = document.querySelector('.monaco-workbench .part.auxiliarybar');
+      if (auxEl) {
+        const auxMountObs = new MutationObserver(() => {
+          const header = auxEl.querySelector(':scope > .header-or-footer');
+          if (!header) return;
+          auxMountObs.disconnect();
+          const auxObserver = new MutationObserver(scheduleSync);
+          auxObserver.observe(header, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class', 'style', 'aria-label']
+          });
+          scheduleSync();
+        });
+        auxMountObs.observe(auxEl, { childList: true });
+      }
     }
 
     window.addEventListener('resize', scheduleSync);
